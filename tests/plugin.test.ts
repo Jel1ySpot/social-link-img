@@ -48,7 +48,7 @@ test("固定帖子 ID 生成的 URL 与 X下崽器 原始模板逐字节一致",
     "183b3dd06fe3fab8ab8cc4304d97f4e273ed34a661c181e2f91ff18d5c8725d4",
   )
 })
-test("TweetDetail 与快捷指令一致，分隔符只编码一次，Cookie 派生 CSRF", async () => {
+test("TweetDetail 使用浏览器 UA 和快捷指令参数，Cookie 派生 CSRF", async () => {
   const posts = await detail(
     async (input, init) => {
       const url = new URL(String(input))
@@ -65,7 +65,11 @@ test("TweetDetail 与快捷指令一致，分隔符只编码一次，Cookie 派�
       assert.equal(JSON.parse(toggles!).withArticleRichContentState, true)
       assert.equal(init?.method, "GET")
       const headers = new Headers(init?.headers)
-      assert.equal([...headers].length, 13)
+      assert.equal([...headers].length, 14)
+      assert.equal(
+        headers.get("user-agent"),
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      )
       assert.equal(headers.get("cookie"), "auth_token=test-session; ct0=test-csrf; lang=en")
       assert.equal(headers.get("authorization"), "Bearer mock-auth")
       assert.equal(headers.get("x-csrf-token"), "test-csrf")
