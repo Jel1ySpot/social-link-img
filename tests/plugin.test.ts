@@ -54,7 +54,7 @@ test("中文标点、分享参数、多链接、相册和富消息去重，拒�
     ["8"],
   )
 })
-test("TweetDetail 使用浏览器 UA 和快捷指令参数，Cookie 派生 CSRF", async () => {
+test("TweetDetail 使用浏览器 UA，分别编码查询参数并从 Cookie 派生 CSRF", async () => {
   const posts = await detail(
     async (input, init) => {
       const url = new URL(String(input))
