@@ -101,6 +101,22 @@ export async function detail(
   return index
 }
 
+function imageRequests(url: URL) {
+  if (url.pathname.startsWith("/profile_images/")) {
+    const fallback = url.href
+    url.pathname = url.pathname.replace(
+      /_(normal|mini|bigger|48x48|73x73|96x96|200x200)(?=\.[a-z0-9]+$|$)/i,
+      "_400x400",
+    )
+    return url.href === fallback ? [fallback] : [url.href, fallback]
+  }
+  if (url.pathname.startsWith("/media/") || url.pathname.startsWith("/article_images/")) {
+    url.pathname = url.pathname.replace(/:(?:orig|large|medium|small|thumb)$/i, "")
+    url.searchParams.set("name", "large")
+  }
+  return [url.href]
+}
+
 // Images are fetched independently, without Cookie, Authorization or cross-host redirects.
 export async function images(fetch: typeof globalThis.fetch, thread: Thread, signal: AbortSignal) {
   const urls = new Set<string>()
@@ -119,25 +135,28 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
     for (const original of queue) {
       signal.throwIfAborted()
       if (remaining <= 0) break
-      try {
-        const url = new URL(original)
-        if (url.origin !== "https://pbs.twimg.com" || url.username || url.password) continue
-        if (url.pathname.startsWith("/media/")) url.searchParams.set("name", "orig")
-        const res = await fetch(url.href, {
-          redirect: "error",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-        })
-        const type = res.headers.get("content-type")?.split(";")[0]?.toLowerCase()
-        if (!res.ok || !type || !/^image\/(jpeg|png|webp|gif|avif)$/.test(type)) {
-          await res.body?.cancel()
-          continue
+      if (!URL.canParse(original)) continue
+      const url = new URL(original)
+      if (url.origin !== "https://pbs.twimg.com" || url.username || url.password) continue
+      for (const href of imageRequests(url)) {
+        try {
+          const res = await fetch(href, {
+            redirect: "error",
+            signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
+          })
+          const type = res.headers.get("content-type")?.split(";")[0]?.toLowerCase()
+          if (!res.ok || !type || !/^image\/(jpeg|png|gif)$/.test(type)) {
+            await res.body?.cancel()
+            continue
+          }
+          const bytes = await readBytes(res, Math.min(8 * MiB, remaining))
+          if (!bytes.length || bytes.length > remaining) continue
+          remaining -= bytes.length
+          results.set(original, `data:${type};base64,${bytes.toString("base64")}`)
+          break
+        } catch {
+          signal.throwIfAborted()
         }
-        const bytes = await readBytes(res, Math.min(8 * MiB, remaining))
-        if (bytes.length > remaining) continue
-        remaining -= bytes.length
-        results.set(original, `data:${type};base64,${bytes.toString("base64")}`)
-      } catch {
-        signal.throwIfAborted()
       }
     }
   }

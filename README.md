@@ -27,7 +27,7 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 - `src/query.ts` 使用 [X下崽器](https://www.icloud.com/shortcuts/bf94842a6e5b4c6797d4900df968c022) 的 `aUKBHJiWfuwX9tKsR-UKhg/TweetDetail` 模板。分别编码 `variables`、`features` 和 `fieldToggles`，让 X 返回主帖与引用帖的 `note_tweet` 长文及浏览数。仅允许更改操作 ID。404 时检查链接与查询 ID，401 或 403 时检查同一会话的三个字段和访问权限，429 时等待限流结束。
 - TweetDetail 使用 `Accept: */*`、`Accept-Language: zh-CN,zh;q=0.9,zh-TW;q=0.8`、`Content-Type: application/json`、`Cache-Control: no-cache`、`Pragma: no-cache` 和 `Priority: u=1, i`。`Referer` 保留原分享链接的参数和相册路径，补查上文时使用 `https://x.com/i/status/帖子ID`。另带三个会话请求头以及 `X-Twitter-Active-User`、`X-Twitter-Auth-Type` 和 `X-Twitter-Client-Language`。
 - 主帖和上文的 TweetDetail 请求显式使用 Windows Chrome 159 的 `User-Agent`。在同一代理、会话和分享链接下，宿主默认 UA 曾返回空的 HTTP 404，浏览器 UA 返回了帖子数据。图片请求仍不附加这些请求头。
-- 优先读取时间线中对应的 `tweet-帖子ID` 条目。扩展媒体列表为空时读取 `legacy.entities.media`，配图使用 `name=orig` 请求原图。
+- 优先读取时间线中对应的 `tweet-帖子ID` 条目。扩展媒体列表为空时读取 `legacy.entities.media`。帖子、文章和引用的图片使用 `name=large`。小尺寸头像优先请求 400 × 400 版本，失败时回退到接口返回的头像地址。
 - 宿主 `ctx.fetch` 负责访问 X，沿用实例代理与取消信号。只对 `https://x.com/i/api/graphql/…/TweetDetail` 附加请求头。头像与图片只从 `https://pbs.twimg.com` 下载，不带会话，不跟随重定向。
 - 按父帖 ID 向上查找并补查缺失的帖子，从最早的上文排到分享帖。默认含分享帖最多 12 帖，可调到 40，设为 1 时只显示当前帖。不会混入兄弟评论或推荐。缺失上文保留链接，嵌套引用最多展开 3 层。
 - 每条不同的帖子链接只发送一张长图，按顺序排入上文、正文、配图、引用、互动数据和原帖地址。采用黑底、深灰圆角卡片和方形圆角头像。图片带 1px 细边框，回复链按时间逐条排列，引用原帖以小卡片嵌入正文下方，不额外显示“引用”或“分享帖”标签。保留作者、时间、回复对象、文章内容块、链接、投票、社区附注和有实际内容的图片说明，省略“配图”等占位文字。视频和 GIF 以静态预览展示，动态内容请查看原帖。仅能呈现接口实际返回的内容，不复刻所有富文本样式。

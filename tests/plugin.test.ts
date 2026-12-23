@@ -388,11 +388,52 @@ test("媒体走无凭据请求、去重、禁止跨域且失败保留文字", as
     signal,
   )
   assert.deepEqual(calls, [
-    "https://pbs.twimg.com/media/a.png?name=orig",
-    "https://pbs.twimg.com/media/b.png?name=orig",
+    "https://pbs.twimg.com/media/a.png?name=large",
+    "https://pbs.twimg.com/media/b.png?name=large",
   ])
   assert.equal(map.size, 1)
   assert.match(svgCard(thread, map).svg, /未能加载 https:\/\/pbs.twimg.com\/media\/b\.png/)
+})
+test("高分辨率头像失败时回退，引用和文章图片统一使用 large，保留原始索引", async () => {
+  const avatar = "https://pbs.twimg.com/profile_images/11/avatar_normal.jpg?v=2"
+  const big = avatar.replace("_normal", "_400x400")
+  const article = "https://pbs.twimg.com/article_images/11/article?format=png&name=orig"
+  const photo = "https://pbs.twimg.com/media/photo.jpg:orig"
+  const base = {
+    id: "11",
+    avatar,
+    name: "X",
+    handle: "test",
+    date: "",
+    stats: [],
+    verified: false,
+    blocks: [{ pictures: [{ url: article }] }],
+  }
+  const thread = {
+    posts: [{ ...base, quote: { ...base, id: "12", blocks: [{ pictures: [{ url: photo }] }] } }],
+  }
+  for (const fail of [false, true]) {
+    const calls: string[] = []
+    const results = await images(
+      async (input, init) => {
+        const href = String(input)
+        calls.push(href)
+        assert.equal(init?.headers, undefined)
+        assert.equal(init?.redirect, "error")
+        if (fail && href === big) return new Response(null, { status: 404 })
+        return new Response("test", { headers: { "Content-Type": "image/jpeg" } })
+      },
+      thread,
+      signal,
+    )
+    assert.deepEqual(calls, [
+      article.replace("name=orig", "name=large"),
+      "https://pbs.twimg.com/media/photo.jpg?name=large",
+      big,
+      ...(fail ? [avatar] : []),
+    ])
+    assert.deepEqual(new Set(results.keys()), new Set([article, photo, avatar]))
+  }
 })
 test("作用域取消时终止外部请求，排队任务不再发送", async () => {
   const controller = new AbortController()
