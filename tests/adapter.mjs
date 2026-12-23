@@ -30,8 +30,8 @@ export default {
           init.headers.referer !== "https://x.com/river/status/20?s=20" ||
           !init.headers["user-agent"]?.includes("Chrome/") ||
           init.headers["accept-language"] !== "zh-CN,zh;q=0.9,zh-TW;q=0.8" ||
-          !url.includes("%26features%3D") ||
-          !url.includes("%26fieldToggles%3D") ||
+          !url.includes("&features=") ||
+          !url.includes("&fieldToggles=") ||
           init.headers.priority !== "u=1, i" ||
           init.headers["x-csrf-token"] !== "csrf-test" ||
           init.headers.authorization !== "Bearer auth-test" ||

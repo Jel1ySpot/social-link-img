@@ -1,9 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createHash } from "node:crypto"
 import plugin, { links } from "../src/index"
 import { documentHTML } from "../src/card"
-import { card, svgCard } from "../src/render"
+import { card, svgCard, wrap } from "../src/render"
 import { fitCard } from "../src/size"
 import { imageSize } from "image-size"
 import { mediaLimit } from "../pi-bot/sdk"
@@ -45,13 +44,6 @@ test("中文标点、分享参数、多链接、相册和富消息去重，拒�
     ["8"],
   )
 })
-test("固定帖子 ID 生成的 URL 与 X下崽器 原始模板逐字节一致", () => {
-  const url = detailURL("2135270506551288241")
-  assert.equal(
-    createHash("sha256").update(url).digest("hex"),
-    "183b3dd06fe3fab8ab8cc4304d97f4e273ed34a661c181e2f91ff18d5c8725d4",
-  )
-})
 test("TweetDetail 使用浏览器 UA 和快捷指令参数，Cookie 派生 CSRF", async () => {
   const posts = await detail(
     async (input, init) => {
@@ -60,13 +52,16 @@ test("TweetDetail 使用浏览器 UA 和快捷指令参数，Cookie 派生 CSRF"
         url.origin + url.pathname,
         "https://x.com/i/api/graphql/aUKBHJiWfuwX9tKsR-UKhg/TweetDetail",
       )
-      assert.deepEqual([...url.searchParams.keys()], ["variables"])
-      const [variables, features, toggles] = url.searchParams
-        .get("variables")!
-        .split(/&(?:features|fieldToggles)=/)
-      assert.equal(JSON.parse(variables!).focalTweetId, "20")
-      assert.equal(JSON.parse(features!).longform_notetweets_consumption_enabled, true)
-      assert.equal(JSON.parse(toggles!).withArticleRichContentState, true)
+      assert.deepEqual([...url.searchParams.keys()], ["variables", "features", "fieldToggles"])
+      assert.equal(JSON.parse(url.searchParams.get("variables")!).focalTweetId, "20")
+      assert.equal(
+        JSON.parse(url.searchParams.get("features")!).longform_notetweets_consumption_enabled,
+        true,
+      )
+      assert.equal(
+        JSON.parse(url.searchParams.get("fieldToggles")!).withArticleRichContentState,
+        true,
+      )
       assert.equal(init?.method, "GET")
       const headers = new Headers(init?.headers)
       assert.equal([...headers].length, 14)
@@ -161,6 +156,53 @@ test("按 tweet-ID 选择主帖，解包可见性结果并读取 legacy.entities
   const html = documentHTML({ posts: [...posts.values()] }, new Map())
   assert.match(html, /主帖.*original\.jpg/s)
   assert.doesNotMatch(html, /推荐部分|重复部分/)
+})
+test("主帖和引用帖都读取长文，过滤图片占位符并保留有效说明与正文", async () => {
+  function note(id: string, text: string, alt: string) {
+    const base = tweet(id, "摘要截断")
+    const media = [
+      { media_url_https: "https://pbs.twimg.com/media/" + id + ".png", ext_alt_text: alt },
+    ]
+    return {
+      ...base,
+      legacy: { ...base.legacy, entities: { media } },
+      note_tweet: { note_tweet_results: { result: { text } } },
+    }
+  }
+  const post = {
+    ...note("20", "正文提到配图技巧。主帖结尾", " 配图 "),
+    quoted_status_result: { result: note("10", "引用帖结尾", "配图：落日余晖") },
+  }
+  const posts = await detail(
+    async (input) => {
+      const params = new URL(String(input)).searchParams
+      const features = JSON.parse(params.get("features") ?? "{}")
+      return Response.json(
+        response(features.longform_notetweets_consumption_enabled ? post : tweet("20", "摘要截断")),
+      )
+    },
+    values,
+    "20",
+    signal,
+  )
+  const thread = { posts: [posts.get("20")!] }
+  const media = new Map<string, string>()
+  for (const layout of [svgCard(thread, media).svg, documentHTML(thread, media)]) {
+    assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾.*落日余晖/s)
+    assert.equal(layout.match(/配图/g)?.length, 1)
+    assert.doesNotMatch(layout, /摘要截断|帖子详情/)
+  }
+})
+test("中英文换行避开行首标点及短单词内部，过长单词可拆分", () => {
+  const text = "甲乙丙丁，甲乙丙丁、甲乙（示例）Claude测试"
+  const lines = wrap(text, 85, 20)
+  assert.equal(lines.join(""), text)
+  assert.ok(lines.some((line) => line.includes("Claude")))
+  assert.ok(lines.every((line) => !/^[，、）]|（$/.test(line)))
+  const long = "a".repeat(200)
+  const parts = wrap(long, 85, 20)
+  assert.ok(parts.length > 1)
+  assert.equal(parts.join(""), long)
 })
 test("长文和引用不截断，链条只收父帖，图片保留顺序及替代文字", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)

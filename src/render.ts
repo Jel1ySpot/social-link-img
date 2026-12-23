@@ -30,22 +30,41 @@ const xml = (s: string) =>
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
-function wrap(text: string, width: number, size: number) {
+const opening = /[（《「『【“‘(\[]/u
+const closing = /[，。、；：！？”’）》」』】…,.!?;:%)\]]/u
+const latin = /[a-zA-Z0-9_]/
+
+// Remember the last natural break. Only split a word if it exceeds a full line.
+export function wrap(text: string, width: number, size: number) {
   const lines: string[] = []
   for (const paragraph of text.replaceAll("\t", "    ").split(/\r?\n/)) {
-    let line = "",
-      units = 0
-    for (const char of paragraph) {
-      const advance = widths[char.codePointAt(0)! - 32] ?? 100
-      if ((units + advance) * size > width * 97) {
-        lines.push(line)
-        line = ""
-        units = 0
+    const chars = Array.from(paragraph)
+    if (!chars.length) lines.push("")
+    let start = 0
+    while (start < chars.length) {
+      let end = start,
+        units = 0,
+        boundary = start
+      while (end < chars.length) {
+        const char = chars[end]!,
+          prev = chars[end - 1]
+        if (
+          prev &&
+          !opening.test(prev) &&
+          !closing.test(char) &&
+          !/\s/.test(char) &&
+          !(latin.test(prev) && latin.test(char))
+        )
+          boundary = end
+        units += widths[char.codePointAt(0)! - 32] ?? 100
+        if (units * size > width * 97 && end > start) break
+        end++
       }
-      line += char
-      units += advance
+      if (end < chars.length && boundary > start) end = boundary
+      lines.push(chars.slice(start, end).join("").trimEnd())
+      start = end
+      while (chars[start] === " ") start++
     }
-    lines.push(line)
   }
   return lines
 }
@@ -56,19 +75,22 @@ function bitmap(data: string, x: number, y: number, w: number, h: number) {
   return `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" xlink:href="${data}"/>`
 }
 export function svgCard(thread: Thread, media: Map<string, string>) {
-  let y = 108,
+  const margin = 36,
+    right = 720 - margin
+  let y = margin,
     body = "",
-    left = 52
-  const ink = "#112235",
-    muted = "#52677e",
-    blue = "#0878b7"
-  function paragraph(text: string, size = 22, color = ink) {
+    left = margin,
+    avatarId = 0
+  const ink = "#17202a",
+    muted = "#64717f",
+    rule = "#dde3e8"
+  function paragraph(text: string, size = 21, color = ink, gap = 10) {
     const lineHeight = Math.round(size * 1.55)
-    for (const line of wrap(text, 668 - left, size)) {
-      body += label(left, y + size, line, size, color)
-      y += lineHeight
+    for (const line of wrap(text, right - left, size)) {
+      if (line) body += label(left, y + size, line, size, color)
+      y += line ? lineHeight : Math.ceil(size * 0.8)
     }
-    y += 9
+    y += gap
   }
   function photo(p: Picture) {
     const data = media.get(p.url)
@@ -76,10 +98,10 @@ export function svgCard(thread: Thread, media: Map<string, string>) {
     if (data && /^data:image\/(jpeg|png|gif);base64,/.test(data)) {
       try {
         const dimensions = imageSize(Buffer.from(data.slice(data.indexOf(",") + 1), "base64"))
-        const width = 668 - left
+        const width = right - left
         if (dimensions.height * dimensions.width <= 20000000) {
           const height = Math.min(
-            1160,
+            3200,
             Math.max(1, Math.round((width * dimensions.height) / dimensions.width)),
           )
           body += bitmap(data, left, y, width, height)
@@ -98,57 +120,75 @@ export function svgCard(thread: Thread, media: Map<string, string>) {
     if (details.length) paragraph(details.join(" · "), 17, muted)
   }
   function post(p: Post, tag: string, depth = 0) {
-    left = 52 + depth * 22
+    const x = margin + depth * 24
+    const top = y
     const avatar = media.get(p.avatar ?? "")
-    const x = left
-    if (avatar) body += bitmap(avatar, x, y, 52, 52)
-    else
+    const name = p.name || p.handle || "X"
+    const side = depth ? 44 : 52
+    const circle = `<circle cx="${x + side / 2}" cy="${y + side / 2}" r="${side / 2}"/>`
+    if (avatar) {
+      const clip = "avatar" + avatarId++
+      body += `<defs><clipPath id="${clip}">${circle}</clipPath></defs><g clip-path="url(#${clip})">${bitmap(avatar, x, y, side, side)}</g>`
+    } else {
       body +=
-        `<circle cx="${x + 26}" cy="${y + 26}" r="26" fill="#eaf5fd"/>` +
-        label(x + 15, y + 34, Array.from(p.name || p.handle || "X")[0]!, 22, blue)
-    left += 66
-    paragraph([tag, p.name, p.verified ? "✓" : ""].filter(Boolean).join("  "), 22, ink)
+        `<g fill="#edf1f4">${circle}</g>` +
+        label(x + side / 2 - 10, y + side / 2 + 7, Array.from(name)[0]!, 20, muted)
+    }
+    left = x + side + 14
+    paragraph(
+      [tag, name, p.verified ? "✓" : ""].filter(Boolean).join("  "),
+      depth ? 18 : 21,
+      ink,
+      0,
+    )
     const date = Date.parse(p.date)
     const time = Number.isFinite(date)
       ? new Date(date).toISOString().slice(0, 19).replace("T", " ") + " UTC"
       : p.date
-    paragraph("@" + p.handle + "  ·  " + time, 16, muted)
+    paragraph("@" + p.handle + "  ·  " + time, 15, muted, 16)
     left = x
-    if (p.replyingTo) paragraph("回复 @" + p.replyingTo, 17, blue)
+    if (p.replyingTo) paragraph("回复 @" + p.replyingTo, 16, muted)
     for (const block of p.blocks) {
       if ("pictures" in block) block.pictures.forEach(photo)
       else
         paragraph(
           block.text,
           block.style === "heading" || block.style === "title"
-            ? 27
+            ? 26
             : block.style === "aside"
-              ? 18
-              : 22,
+              ? 17
+              : depth
+                ? 19
+                : 21,
           block.style === "aside" ? muted : ink,
         )
     }
-    if (p.quote) post(p.quote, "引用", depth + 1)
+    if (p.quote) {
+      y += 12
+      post(p.quote, "引用", depth + 1)
+      y += 14
+    }
     left = x
-    if (p.stats.length) paragraph(p.stats.map(([k, v]) => v + " " + k).join("    "), 16, muted)
-    paragraph(`x.com/${p.handle || "i"}/status/${p.id}`, 16, blue)
-    body += `<path d="M${x} ${y}H668" stroke="#dce7ef"/>`
-    y += 22
+    y += 6
+    if (p.stats.length) paragraph(p.stats.map(([k, v]) => v + " " + k).join("    "), 15, muted, 3)
+    paragraph(`x.com/${p.handle || "i"}/status/${p.id}`, 15, muted, 0)
+    if (depth) body += `<path d="M${x - 22} ${top}V${y}" stroke="${rule}" stroke-width="3"/>`
   }
-  if (thread.missing) paragraph("更早的上文未展开 · x.com/i/status/" + thread.missing, 17, muted)
-  thread.posts.forEach((p, i) =>
+  if (thread.missing) paragraph("更早的上文未展开 · x.com/i/status/" + thread.missing, 16, muted)
+  thread.posts.forEach((p, i) => {
+    if (i) {
+      y += 24
+      body += `<path d="M${margin} ${y}H${right}" stroke="${rule}"/>`
+      y += 24
+    }
     post(
       p,
       thread.posts.length === 1 ? "" : i === thread.posts.length - 1 ? "分享帖" : String(i + 1),
-    ),
-  )
-  const height = y + 44
+    )
+  })
+  const height = y + margin
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}" font-family="Noto Sans SC">
-    <rect width="720" height="${height}" fill="#e8eff5"/>
-    <rect x="24" y="24" width="672" height="${height - 48}" rx="22" fill="white"/>
-    <path d="M52 47h6l14 20h-6zM52 67l8-10M64 56l8-9" fill="none" stroke="#122133" stroke-width="2"/>
-    ${label(86, 64, thread.posts.length > 1 ? "回复链 · " + thread.posts.length + " 帖" : "帖子详情", 18, ink)}
-    <path d="M24 86H696" stroke="#dce7ef"/>${body}</svg>`
+    <rect width="720" height="${height}" fill="white"/>${body}</svg>`
   return { svg, height }
 }
 
@@ -173,7 +213,7 @@ export async function card(thread: Thread, media: Map<string, string>, signal: A
   await ready
   font ??= asset("NotoSansSC.ttf.gz")
   const { svg, height } = svgCard(thread, media)
-  return fitCard(height, 900, signal, (width) => {
+  return fitCard(height, 1080, signal, (width) => {
     const source = new Resvg(svg, {
       font: { fontBuffers: [font], defaultFontFamily: "Noto Sans SC" },
       fitTo: { mode: "width", value: width },

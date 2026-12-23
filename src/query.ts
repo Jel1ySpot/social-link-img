@@ -63,14 +63,8 @@ export function detailURL(id: string, operation = queryId) {
     withGrokAnalyze: false,
     withDisallowedReplyControls: false,
   }
-  // X下崽器 的模板将两处分隔符也编码进 variables，整段只编码一次。
-  url.searchParams.set(
-    "variables",
-    JSON.stringify(variables) +
-      "&features=" +
-      JSON.stringify(features) +
-      "&fieldToggles=" +
-      JSON.stringify(fieldToggles),
-  )
+  // X only returns note_tweet on long posts when features is a separate parameter.
+  for (const [key, value] of Object.entries({ variables, features, fieldToggles }))
+    url.searchParams.set(key, JSON.stringify(value))
   return url.href
 }
