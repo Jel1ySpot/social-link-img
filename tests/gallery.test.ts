@@ -1,6 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { card, svgCard } from "../src/render"
+import { card } from "../src/render"
+import { inspectCard } from "./inspect"
 import { indexPosts, type Post } from "../src/posts"
 import { images } from "../src/x"
 import { tweet, response } from "./fixture"
@@ -25,19 +26,11 @@ const media = new Map([
   ["flat", png(60, 160, 0xeeeeee)],
   ["more", strip(60, 90, 320)],
 ])
-async function layout(...posts: Post[]) {
-  const { svg } = await svgCard({ posts }, media)
-  const boxes = Array.from(
-    svg.matchAll(/<image x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g),
-    (m) => ({ x: Number(m[1]), y: Number(m[2]), w: Number(m[3]), h: Number(m[4]) }),
-  )
-  return { boxes, svg }
-}
-const frames = (svg: string) => svg.match(/<rect [^>]*stroke-width="1"/g)?.length
+const layout = (...posts: Post[]) => inspectCard({ posts }, media)
 
 test("四张 3:8 连续切片拼接，共享边框，方向或顺序错误则整帖纵排", async () => {
-  const { boxes, svg } = await layout(post("a", "b", "c", "d"))
-  assert.equal(frames(svg), 1)
+  const { boxes, frames } = await layout(post("a", "b", "c", "d"))
+  assert.equal(frames.length, 1)
   assert.equal(boxes.length, 4)
   assert.ok(boxes.every((b) => b.y === boxes[0]!.y))
   for (let i = 1; i < 4; i++) assert.equal(boxes[i]!.x, boxes[i - 1]!.x + boxes[i - 1]!.w)
@@ -47,7 +40,7 @@ test("四张 3:8 连续切片拼接，共享边框，方向或顺序错误则整
     post("a", "b", "c", "flat"),
   ]) {
     const mixed = await layout(p)
-    assert.equal(frames(mixed.svg), 4)
+    assert.equal(mixed.frames.length, 4)
     for (let i = 1; i < 4; i++)
       assert.ok(mixed.boxes[i]!.y >= mixed.boxes[i - 1]!.y + mixed.boxes[i - 1]!.h)
   }
@@ -55,9 +48,9 @@ test("四张 3:8 连续切片拼接，共享边框，方向或顺序错误则整
 test("不同宽度和高度的连续切片归一高度且保持各自比例", async () => {
   const {
     boxes: [a, b],
-    svg,
+    frames,
   } = await layout(post("a", "more"))
-  assert.equal(frames(svg), 1)
+  assert.equal(frames.length, 1)
   assert.ok(a && b)
   assert.equal(a.h, b.h)
   assert.equal(a.x + a.w, b.x)
@@ -76,14 +69,14 @@ test("相同的白边、纯色、无关噪声和重复图不构成拼接依据",
     [png(30, 160, random), png(30, 160, random)],
     [media.get("a")!, media.get("a")!],
   ] as const) {
-    const { svg } = await svgCard(
+    const { frames } = await inspectCard(
       { posts: [post("l", "r")] },
       new Map([
         ["l", a],
         ["r", b],
       ]),
     )
-    assert.equal(frames(svg), 2)
+    assert.equal(frames.length, 2)
   }
 })
 test("忽略头像，按上文、主帖和嵌套引用独立判断，不能跨块只拼接部分", async () => {
@@ -113,17 +106,17 @@ test("边缘连续后才判断 20:9 旋转阈值，含嵌套引用", async () =>
   const keys = Array.from({ length: 8 }, (_, i) => "part" + i)
   const gallery = post(...keys)
   const render = (height: number, p = gallery) =>
-    svgCard({ posts: [p] }, new Map(keys.map((k, i) => [k, strip(i * 40, 40, height)])))
+    inspectCard({ posts: [p] }, new Map(keys.map((k, i) => [k, strip(i * 40, 40, height)])))
   const rotated = await render(143)
   const edge = await render(144)
-  assert.equal(frames(rotated.svg), 1)
-  assert.match(rotated.svg, /rotate\(90\)/)
-  assert.equal(frames(edge.svg), 1)
-  assert.doesNotMatch(edge.svg, /rotate\(90\)/)
-  assert.doesNotMatch((await render(145)).svg, /rotate\(90\)/)
+  assert.equal(rotated.frames.length, 1)
+  assert.equal(rotated.rotated, 1)
+  assert.equal(edge.frames.length, 1)
+  assert.equal(edge.rotated, 0)
+  assert.equal((await render(145)).rotated, 0)
   assert.ok(rotated.height > edge.height + 1000)
   const quote = await render(143, { ...post(), quote: gallery })
-  assert.equal(quote.svg.match(/rotate\(90\)/g)?.length, 1)
+  assert.equal(quote.rotated, 1)
 })
 
 test("TweetDetail 八张独立图片全部按原顺序下载排版，最后一张也参与整组判断", async () => {
@@ -157,18 +150,18 @@ test("TweetDetail 八张独立图片全部按原顺序下载排版，最后一�
     new AbortController().signal,
   )
   assert.equal(downloaded.size, 8)
-  const { svg } = await svgCard(thread, downloaded)
-  assert.equal(svg.match(/<image /g)?.length, 8)
-  assert.match(svg, /rotate\(90\)/)
-  assert.doesNotMatch(svg, /不应渲染的 Alt/)
+  const { description, boxes, rotated } = await inspectCard(thread, downloaded)
+  assert.equal(boxes.length, 8)
+  assert.equal(rotated, 1)
+  assert.doesNotMatch(description, /不应渲染的 Alt/)
   let last = -1
   for (const photo of photos) {
-    const at = svg.indexOf(downloaded.get(photo.media_url_https)!)
+    const at = description.indexOf(downloaded.get(photo.media_url_https)!)
     assert.ok(at > last)
     last = at
   }
   downloaded.set(photos[7]!.media_url_https, png(10, 30, 0xffffff))
-  const { svg: mixed } = await svgCard(thread, downloaded)
+  const mixed = await inspectCard(thread, downloaded)
   assert.match(
     await card(
       thread,
@@ -177,6 +170,6 @@ test("TweetDetail 八张独立图片全部按原顺序下载排版，最后一�
     ),
     /^data:image\/png;base64,iVBO/,
   )
-  assert.doesNotMatch(mixed, /rotate\(90\)/)
-  assert.equal(mixed.match(/stroke-width="1"/g)?.length, 8)
+  assert.equal(mixed.rotated, 0)
+  assert.equal(mixed.frames.length, 8)
 })

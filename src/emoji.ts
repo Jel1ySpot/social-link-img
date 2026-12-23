@@ -1,7 +1,5 @@
 import { parse } from "@twemoji/parser"
-import { unpack } from "./assets"
 
-let icons: Record<string, string> | undefined
 export function emoji(text: string) {
   return parse(text, { buildUrl: (key) => key })
 }
@@ -19,11 +17,4 @@ export function characters(text: string) {
   }
   for (const c of text.slice(start)) chars.push(c)
   return chars
-}
-export function graphic(key: string) {
-  icons ??= JSON.parse(new TextDecoder().decode(unpack("twemoji.json.gz"))) as Record<
-    string,
-    string
-  >
-  return icons[key]
 }

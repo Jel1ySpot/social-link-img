@@ -1,7 +1,7 @@
 import { mediaLimit } from "../pi-bot/sdk"
 import { CardError } from "./x"
 
-// The SVG has a fixed layout width of 720 units.
+// The card has a fixed layout width of 720 units.
 export function fitCard(
   height: number,
   preferredWidth: number,

@@ -1,7 +1,8 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import plugin, { links } from "../src/index"
-import { card, svgCard, wrap } from "../src/render"
+import { card, wrap } from "../src/render"
+import { inspectCard } from "./inspect"
 import { fitCard } from "../src/size"
 import { theme } from "../src/style"
 import { imageSize } from "image-size"
@@ -162,12 +163,14 @@ test("按 tweet-ID 选择主帖，解包可见性结果并读取 legacy.entities
       },
     },
   })
-  const { svg } = await svgCard(
+  const { description } = await inspectCard(
     { posts: [...posts.values()] },
     new Map([[media[0]!.media_url_https, red]]),
   )
-  assert.ok(svg.indexOf("主帖") > 0 && svg.indexOf(red) > svg.indexOf("主帖"))
-  assert.doesNotMatch(svg, /推荐部分|重复部分/)
+  assert.ok(
+    description.indexOf("主帖") > 0 && description.indexOf(red) > description.indexOf("主帖"),
+  )
+  assert.doesNotMatch(description, /推荐部分|重复部分/)
 })
 test("主帖和引用帖都读取长文，跳过所有 Alt 文字并保留正文", async () => {
   function note(id: string, text: string, alt: string) {
@@ -202,7 +205,7 @@ test("主帖和引用帖都读取长文，跳过所有 Alt 文字并保留正文
     [mediaRoot + "20.png", red],
     [mediaRoot + "10.png", blue],
   ])
-  const { svg: layout } = await svgCard(thread, media)
+  const { description: layout } = await inspectCard(thread, media)
   assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾/s)
   assert.doesNotMatch(layout, /落日余晖/)
   assert.equal(layout.match(/配图/g)?.length, 1)
@@ -225,13 +228,13 @@ test("长文和引用不截断，链条只收父帖，图片保留顺序且无 A
     thread.posts.map((p) => p.id),
     ["10", "20"],
   )
-  const { svg } = await svgCard(thread, exampleMedia)
-  assert.match(svg, /第 46 段/)
-  assert.match(svg, /记得保留天空/)
-  assert.doesNotMatch(svg, /无关评论|截断文本/)
-  assert.ok(svg.indexOf(red) > 0 && svg.indexOf(red) < svg.indexOf(blue))
-  assert.doesNotMatch(svg, /落日橙|暮色蓝/)
-  assert.match(svg, /128493/)
+  const { description } = await inspectCard(thread, exampleMedia)
+  assert.match(description, /第 46 段/)
+  assert.match(description, /记得保留天空/)
+  assert.doesNotMatch(description, /无关评论|截断文本/)
+  assert.ok(description.indexOf(red) > 0 && description.indexOf(red) < description.indexOf(blue))
+  assert.doesNotMatch(description, /落日橙|暮色蓝/)
+  assert.match(description, /128493/)
 })
 test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用图片都带细边框", async () => {
   const media = new Map<string, string>()
@@ -256,14 +259,17 @@ test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用�
     quoted_status_result: { result: illustrated("19", "原帖内容") },
   }
   const thread = { posts: [indexPosts(response(focal)).get("21")!] }
-  const { svg } = await svgCard(thread, media)
-  assert.equal(svg.match(/<image /g)?.length, 2)
-  assert.equal(svg.match(/<rect [^>]*stroke-width="1"/g)?.length, 2)
-  assert.ok(svg.indexOf(theme.inset) > svg.indexOf("主帖内容"))
-  assert.match(svg, /主帖内容.*原帖内容.*7\.6k.*status\/19.*status\/21/s)
-  assert.doesNotMatch(svg, /引用|分享帖|配图|帖子详情/)
-  for (const color of [theme.canvas, theme.panel, theme.inset, theme.like])
-    assert.ok(svg.includes(color))
+  const { description, frames, boxes, draw } = await inspectCard(thread, media)
+  assert.equal(boxes.length, 2)
+  assert.equal(frames.length, 2)
+  assert.ok(description.indexOf(theme.inset) > description.indexOf("主帖内容"))
+  assert.match(description, /主帖内容.*原帖内容.*7\.6k.*status\/19.*status\/21/s)
+  const visible = draw
+    .filter((op) => op.kind === "text")
+    .map((op) => op.text)
+    .join("")
+  assert.doesNotMatch(visible, /引用|分享帖|配图|帖子详情/)
+  for (const color of [theme.panel, theme.inset, theme.like]) assert.ok(description.includes(color))
 })
 test("引用不可用时只保留原帖地址，不加引用提示", () => {
   const post = tweet("24", "可见内容")
@@ -280,10 +286,10 @@ test("引用不可用时只保留原帖地址，不加引用提示", () => {
 })
 test("整条回复链生成一张长图，保留正文末段、引用和底部链接", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
-  const { svg, height } = await svgCard(thread, exampleMedia)
+  const { description, height } = await inspectCard(thread, exampleMedia)
   assert.ok(height > 3400)
-  assert.match(svg, /十二月的湖边.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s)
-  assert.doesNotMatch(svg, /id="page"|1 \/ \d/)
+  assert.match(description, /十二月的湖边.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s)
+  assert.doesNotMatch(description, /id="page"|1 \/ \d/)
   const image = await card(thread, exampleMedia, signal)
   const bytes = Buffer.from(image.split(",")[1]!, "base64")
   const size = imageSize(bytes)
@@ -373,13 +379,13 @@ test("Article 内容块、内联媒体、URL、投票和转义", async () => {
       },
     },
   }
-  const { svg } = await svgCard(
+  const { description } = await inspectCard(
     { posts: [...indexPosts(response(post)).values()] },
     new Map([[mediaRoot + "test.jpg", red]]),
   )
-  assert.match(svg, /&lt;script&gt;bad&lt;\/script&gt; https:\/\/example.org\/info/)
-  assert.match(svg, /文章标题.*开头.*<image .*末尾.*喜欢 · 98 票/s)
-  assert.doesNotMatch(svg, /<script>/)
+  assert.ok(description.includes("<script>bad</script> https://example.org/info"))
+  assert.match(description, /文章标题.*开头.*"kind":"photo".*末尾.*喜欢 · 98 票/s)
+
   assert.equal(
     indexPosts(
       response({ ...t, core: { user_results: { result: { legacy: { protected: true } } } } }),

@@ -1,6 +1,5 @@
-import { Resvg } from "@resvg/resvg-wasm"
-
 export interface ImageInfo {
+  id: number
   data: string
   width: number
   height: number
@@ -9,25 +8,6 @@ const depth = 10
 const blocks = 128
 const rows = blocks * 6
 const stride = 2 * depth * 4
-
-// Render just the two ten-pixel strips. The right edge ends at column 9,
-// the left edge starts at column 10. Normalize height, not horizontal detail.
-export function sampleEdges({ width, data }: ImageInfo) {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${2 * depth}" height="${rows}">
-  <defs><image id="source" width="${width}" height="${rows}" preserveAspectRatio="none" xlink:href="${data}"/></defs>
-  <use xlink:href="#source" x="${depth - width}"/><use xlink:href="#source" x="${depth}"/></svg>`
-  const source = new Resvg(svg)
-  try {
-    const image = source.render()
-    try {
-      return image.pixels.slice()
-    } finally {
-      image.free()
-    }
-  } finally {
-    source.free()
-  }
-}
 
 function color(a: Uint8Array, i: number, b: Uint8Array, j: number) {
   return (
@@ -111,13 +91,17 @@ export function compare(a: Uint8Array, b: Uint8Array) {
   }
 }
 
-export function canJoin(items: ImageInfo[], signal?: AbortSignal) {
+export function canJoin(
+  items: ImageInfo[],
+  sample: (item: ImageInfo, rows: number, depth: number) => Uint8Array,
+  signal?: AbortSignal,
+) {
   if (items.length < 2 || items.some((d) => d.width < depth || d.height < 16)) return false
   let previous: Uint8Array | undefined
   for (const [i, item] of items.entries()) {
     signal?.throwIfAborted()
     if (item.data === items[i - 1]?.data) return false
-    const edges = sampleEdges(item)
+    const edges = sample(item, rows, depth)
     if (previous && !compare(previous, edges).match) return false
     previous = edges
   }

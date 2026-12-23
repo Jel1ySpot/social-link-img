@@ -5,7 +5,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fontManager, fontBuffers, type FontStatus } from "../src/fonts"
 import { characters } from "../src/emoji"
-import { svgCard, wrap } from "../src/render"
+import { wrap } from "../src/render"
+import { inspectCard } from "./inspect"
 import type { Context } from "../pi-bot/sdk"
 
 test("内置 SC 按需补韩文，Twemoji 组合不换行拆分，重复图形只嵌入一次", async () => {
@@ -24,10 +25,14 @@ test("内置 SC 按需补韩文，Twemoji 组合不换行拆分，重复图形�
     blocks: [{ text }],
     stats: [],
   }
-  const { svg } = await svgCard({ posts: [{ ...post, quote: post }] }, new Map())
-  assert.equal(svg.match(/<g id="emoji-/g)?.length, sequence.length)
-  assert.equal(svg.match(/<use xlink:href="#emoji-/g)?.length, 2 * (sequence.length + 2))
-  assert.doesNotMatch(svg, /👩|🇭|cdn\.jsdelivr|<script/)
+  const { draw, description } = await inspectCard({ posts: [{ ...post, quote: post }] }, new Map())
+  const icons = draw
+    .filter((d) => d.kind === "sprite")
+    .map((d) => d.key)
+    .filter((k) => !k.startsWith("icon-"))
+  assert.equal(new Set(icons).size, sequence.length)
+  assert.equal(icons.length, 2 * (sequence.length + 2))
+  assert.doesNotMatch(description, /👩|🇭|cdn\.jsdelivr|<script/)
 })
 
 test("下载只允许目录内字族，不附加凭据并拒绝损坏或超大文件", async () => {

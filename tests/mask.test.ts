@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readAsset } from "../src/assets"
 import { mask } from "../src/mask"
-import { svgCard } from "../src/render"
+import { inspectCard } from "./inspect"
 import type { Post, Thread } from "../src/posts"
 
 test("词库内每一条都能命中，重叠、重复、繁体、全角及带分隔符的写法全部遮盖", () => {
@@ -48,9 +48,9 @@ test("SVG 处理账号、头像首字、文章、引用、上文和链接，保�
   const png =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
   const media = new Map<string, string>()
-  await assert.rejects(svgCard(thread, media), /图片无效/)
+  await assert.rejects(inspectCard(thread, media), /图片无效/)
   media.set(url, png)
-  const { svg: layout } = await svgCard(thread, media)
+  const { description: layout } = await inspectCard(thread, media)
   assert.doesNotMatch(
     layout,
     /习|習|XiJinping|Mao_Zedong|中共|六四|天安门|胡锦涛|李克强|毛泽东|江泽民|8964/i,
