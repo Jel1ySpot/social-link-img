@@ -5,7 +5,8 @@ import { example, response, tweet } from "./fixture"
 export default {
   setup(ctx) {
     const out = []
-    let sample
+    let sample,
+      broken = false
     const receive = ctx.bot("fixture", (msg) => {
       const img = msg.segments?.[0]
       const digest = img?.src && createHash("sha256").update(img.src).digest("hex")
@@ -15,6 +16,22 @@ export default {
       out.length = 0
       await receive({ id: "msg", channel: "room", thread: "thread", author: "test", text })
       return out
+    })
+    ctx.action("broken-image", async () => {
+      broken = true
+      out.length = 0
+      try {
+        await receive({
+          id: "broken",
+          channel: "room",
+          thread: "thread",
+          author: "test",
+          text: "https://x.com/river/status/20?s=20",
+        })
+        return out
+      } finally {
+        broken = false
+      }
     })
     ctx.action("mask-test", async (masked) => {
       const post = tweet("20", masked ? "前***后" : "前习近平后")
@@ -41,6 +58,7 @@ export default {
       async fetch(url, init) {
         if (url.startsWith("https://pbs.twimg.com/")) {
           if (init.headers) throw Error("unexpected media credentials")
+          if (broken && url.includes("/b.png")) return new Response(null, { status: 404 })
           return new Response(
             Buffer.from(
               "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",

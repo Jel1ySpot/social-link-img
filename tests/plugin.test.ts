@@ -11,6 +11,15 @@ import { detail, images, session } from "../src/x"
 import { detailURL } from "../src/query"
 import { tweet, example, response } from "./fixture"
 import type { Context, Received, Meta } from "../pi-bot/sdk"
+import { png } from "./png"
+
+const mediaRoot = "https://pbs.twimg.com/media/"
+const red = png(1, 1, 0xff0000),
+  blue = png(1, 1, 0x0000ff)
+const exampleMedia = new Map([
+  [mediaRoot + "a.png", red],
+  [mediaRoot + "b.png", blue],
+])
 
 const values = {
   cookie: "Cookie: auth_token=test-session; ct0=test-csrf; lang=en",
@@ -153,11 +162,14 @@ test("按 tweet-ID 选择主帖，解包可见性结果并读取 legacy.entities
       },
     },
   })
-  const { svg } = svgCard({ posts: [...posts.values()] }, new Map())
-  assert.match(svg, /主帖.*original\.jpg/s)
+  const { svg } = svgCard(
+    { posts: [...posts.values()] },
+    new Map([[media[0]!.media_url_https, red]]),
+  )
+  assert.ok(svg.indexOf("主帖") > 0 && svg.indexOf(red) > svg.indexOf("主帖"))
   assert.doesNotMatch(svg, /推荐部分|重复部分/)
 })
-test("主帖和引用帖都读取长文，过滤图片占位符并保留有效说明与正文", async () => {
+test("主帖和引用帖都读取长文，跳过所有 Alt 文字并保留正文", async () => {
   function note(id: string, text: string, alt: string) {
     const base = tweet(id, "摘要截断")
     const media = [
@@ -186,9 +198,13 @@ test("主帖和引用帖都读取长文，过滤图片占位符并保留有效�
     signal,
   )
   const thread = { posts: [posts.get("20")!] }
-  const media = new Map<string, string>()
+  const media = new Map([
+    [mediaRoot + "20.png", red],
+    [mediaRoot + "10.png", blue],
+  ])
   const layout = svgCard(thread, media).svg
-  assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾.*落日余晖/s)
+  assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾/s)
+  assert.doesNotMatch(layout, /落日余晖/)
   assert.equal(layout.match(/配图/g)?.length, 1)
   assert.doesNotMatch(layout, /摘要截断|帖子详情/)
 })
@@ -203,17 +219,18 @@ test("中英文换行避开行首标点及短单词内部，过长单词可拆�
   assert.ok(parts.length > 1)
   assert.equal(parts.join(""), long)
 })
-test("长文和引用不截断，链条只收父帖，图片保留顺序及替代文字", async () => {
+test("长文和引用不截断，链条只收父帖，图片保留顺序且无 Alt 文字", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
   assert.deepEqual(
     thread.posts.map((p) => p.id),
     ["10", "20"],
   )
-  const { svg } = svgCard(thread, new Map())
+  const { svg } = svgCard(thread, exampleMedia)
   assert.match(svg, /第 46 段/)
   assert.match(svg, /记得保留天空/)
   assert.doesNotMatch(svg, /无关评论|截断文本/)
-  assert.ok(svg.indexOf("落日橙") > 0 && svg.indexOf("落日橙") < svg.indexOf("暮色蓝"))
+  assert.ok(svg.indexOf(red) > 0 && svg.indexOf(red) < svg.indexOf(blue))
+  assert.doesNotMatch(svg, /落日橙|暮色蓝/)
   assert.match(svg, /128493/)
 })
 test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用图片都带细边框", () => {
@@ -263,14 +280,11 @@ test("引用不可用时只保留原帖地址，不加引用提示", () => {
 })
 test("整条回复链生成一张长图，保留正文末段、引用和底部链接", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
-  const { svg, height } = svgCard(thread, new Map())
+  const { svg, height } = svgCard(thread, exampleMedia)
   assert.ok(height > 3400)
-  assert.match(
-    svg,
-    /十二月的湖边.*落日橙.*暮色蓝.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s,
-  )
+  assert.match(svg, /十二月的湖边.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s)
   assert.doesNotMatch(svg, /id="page"|1 \/ \d/)
-  const image = await card(thread, new Map(), signal)
+  const image = await card(thread, exampleMedia, signal)
   const bytes = Buffer.from(image.split(",")[1]!, "base64")
   const size = imageSize(bytes)
   assert.equal(size.type, "png")
@@ -359,9 +373,12 @@ test("Article 内容块、内联媒体、URL、投票和转义", () => {
       },
     },
   }
-  const { svg } = svgCard({ posts: [...indexPosts(response(post)).values()] }, new Map())
+  const { svg } = svgCard(
+    { posts: [...indexPosts(response(post)).values()] },
+    new Map([[mediaRoot + "test.jpg", red]]),
+  )
   assert.match(svg, /&lt;script&gt;bad&lt;\/script&gt; https:\/\/example.org\/info/)
-  assert.match(svg, /文章标题.*开头.*test\.jpg.*末尾.*喜欢 · 98 票/s)
+  assert.match(svg, /文章标题.*开头.*<image .*末尾.*喜欢 · 98 票/s)
   assert.doesNotMatch(svg, /<script>/)
   assert.equal(
     indexPosts(
@@ -370,29 +387,32 @@ test("Article 内容块、内联媒体、URL、投票和转义", () => {
     0,
   )
 })
-test("媒体走无凭据请求、去重、禁止跨域且失败保留文字", async () => {
+test("媒体走无凭据请求、去重、禁止跨域且有一张失败就报错", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
   thread.posts[0]!.avatar = "https://pbs.twimg.com/media/a.png"
   thread.posts[1]!.avatar = "https://pbs.twimg.com.example.org/evil.png"
   const calls: string[] = []
-  const map = await images(
-    async (url, init) => {
-      assert.equal(init?.headers, undefined)
-      assert.equal(init?.redirect, "error")
-      calls.push(String(url))
-      return new Response("unused", {
-        headers: { "Content-Type": String(url).includes("a.png") ? "image/png" : "image/svg+xml" },
-      })
-    },
-    thread,
-    signal,
+  await assert.rejects(
+    images(
+      async (url, init) => {
+        assert.equal(init?.headers, undefined)
+        assert.equal(init?.redirect, "error")
+        calls.push(String(url))
+        return new Response("unused", {
+          headers: {
+            "Content-Type": String(url).includes("a.png") ? "image/png" : "image/svg+xml",
+          },
+        })
+      },
+      thread,
+      signal,
+    ),
+    /图片加载失败/,
   )
   assert.deepEqual(calls, [
     "https://pbs.twimg.com/media/a.png?name=large",
     "https://pbs.twimg.com/media/b.png?name=large",
   ])
-  assert.equal(map.size, 1)
-  assert.match(svgCard(thread, map).svg, /未能加载 https:\/\/pbs.twimg.com\/media\/b\.png/)
 })
 test("高分辨率头像失败时回退，引用和文章图片统一使用 large，保留原始索引", async () => {
   const avatar = "https://pbs.twimg.com/profile_images/11/avatar_normal.jpg?v=2"

@@ -1,7 +1,8 @@
 import { unpack } from "./assets"
 import { characters, emoji, graphic } from "./emoji"
 import { fontBuffers, type fontManager } from "./fonts"
-import { caption, maskThread } from "./mask"
+import { mask, maskThread } from "./mask"
+import { CardError, mediaUrls } from "./x"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
 import { theme, icon, footer } from "./style"
@@ -72,7 +73,25 @@ function textRun(
 ) {
   return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="${anchor}" ${bold ? `stroke="${color}" stroke-width="0.65"` : ""} xml:space="preserve">${xml(text)}</text>`
 }
+function measureImage(data?: string) {
+  try {
+    if (!data || !/^data:image\/(jpeg|png|gif);base64,/.test(data)) throw Error()
+    const bytes = Buffer.from(data.slice(data.indexOf(",") + 1), "base64")
+    const { width, height, type } = imageSize(bytes)
+    const complete =
+      (type === "jpg" && bytes.lastIndexOf(Buffer.from([255, 217])) > 0) ||
+      (type === "png" && bytes.lastIndexOf("IEND") > 0) ||
+      (type === "gif" && bytes.at(-1) === 0x3b)
+    if (!complete || !(width > 0 && height > 0) || width * height > 20000000) throw Error()
+    return { data, width, height }
+  } catch {
+    throw new CardError("图片无效、格式不支持或尺寸过大，未生成卡片。")
+  }
+}
+
 export function svgCard(input: Thread, media: Map<string, string>) {
+  const measured = new Map<string, ReturnType<typeof measureImage>>()
+  for (const url of mediaUrls(input)) measured.set(url, measureImage(media.get(url)))
   const thread = maskThread(input)
   const { text: ink, muted } = theme
   let clipId = 0
@@ -122,7 +141,26 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     return result
   }
 
-  function bitmap(data: string, x: number, y: number, w: number, h: number, avatar = false) {
+  function bitmap(
+    images: { data: string; height: number }[],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    mode: "avatar" | "photo" | "rotate" = "photo",
+  ) {
+    const avatar = mode === "avatar"
+    const rotated = mode === "rotate"
+    const column = (rotated ? h : w) / images.length
+    const left = rotated ? 0 : x,
+      top = rotated ? 0 : y
+    let content = images
+      .map(
+        ({ data, height }, i) =>
+          `<image x="${left + i * column}" y="${top}" width="${column}" height="${height}" preserveAspectRatio="${avatar ? "xMidYMid slice" : "xMidYMid meet"}" xlink:href="${data}"/>`,
+      )
+      .join("")
+    if (rotated) content = `<g transform="translate(${x + w} ${y}) rotate(90)">${content}</g>`
     const id = "clip" + clipId++
     const r = Math.min(avatar ? 12 : 26, w / 2, h / 2)
     const frame = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`
@@ -130,7 +168,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
       ? ""
       : `<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="${r - 0.5}" fill="none" stroke="${theme.border}" stroke-width="1"/>`
     return `<defs><clipPath id="${id}">${frame}</clipPath></defs>
-      <g clip-path="url(#${id})"><image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${avatar ? "xMidYMid slice" : "xMidYMid meet"}" xlink:href="${data}"/></g>${edge}`
+      <g clip-path="url(#${id})">${content}</g>${edge}`
   }
 
   function post(p: Post, top: number, margin: number, quoted = false) {
@@ -140,7 +178,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     const side = quoted ? 56 : 82,
       mark = quoted ? 35 : 54
     const name = p.name || p.handle || "X"
-    const avatar = media.get(p.avatar ?? "")
+    const avatar = p.avatar && measured.get(p.avatar)
     let body = "",
       y = top + padding + (quoted ? 0 : 6)
     function paragraph(text: string, size: number, color = ink, gap = 12) {
@@ -151,31 +189,40 @@ export function svgCard(input: Thread, media: Map<string, string>) {
       }
       y += gap
     }
-    function photo(picture: Picture) {
-      const data = media.get(picture.url)
-      let drawn = false
-      if (data && /^data:image\/(jpeg|png|gif);base64,/.test(data)) {
-        try {
-          const d = imageSize(Buffer.from(data.slice(data.indexOf(",") + 1), "base64"))
-          if (d.height * d.width <= 20000000) {
-            const scale = Math.min(width / d.width, 3200 / d.height)
-            const w = Math.max(1, Math.round(d.width * scale))
-            const h = Math.max(1, Math.round(d.height * scale))
-            y += 8
-            body += bitmap(data, x + (width - w) / 2, y, w, h)
-            y += h + 10
-            drawn = true
-          }
-        } catch {
-          // Leave the URL and description visible for unsupported images.
-        }
-      }
-      const description = caption(picture, drawn)
-      if (description) paragraph(description, 17, muted)
+    // Decide once per post. Never combine a matching subset of a mixed gallery.
+    const pictures = p.blocks.flatMap((block) => ("pictures" in block ? block.pictures : []))
+    const first = pictures[0] && measured.get(pictures[0].url)
+    const join =
+      pictures.length > 1 &&
+      first &&
+      pictures.every((picture) => {
+        const d = measured.get(picture.url)!
+        return d.width === first.width && d.width * 3 < d.height
+      })
+    function photos(row: Picture[]) {
+      const items = row.map((pic) => measured.get(pic.url)!)
+      const total = items[0]!.width * items.length
+      const tallest = items.reduce((max, d) => Math.max(max, d.height), 0)
+      const rotate = items.length > 1 && total * 9 > tallest * 20
+      const [naturalWidth, naturalHeight] = rotate ? [tallest, total] : [total, tallest]
+      const scale = Math.min(width / naturalWidth, 3200 / naturalHeight)
+      const w = Math.max(1, naturalWidth * scale),
+        h = Math.max(1, naturalHeight * scale)
+      y += 8
+      body += bitmap(
+        items.map((d) => ({ data: d.data, height: d.height * scale })),
+        x + (width - w) / 2,
+        y,
+        w,
+        h,
+        rotate ? "rotate" : "photo",
+      )
+      y += h + 10
+      for (const pic of row) if (pic.label) paragraph(mask(pic.label) + " · 预览", 17, muted)
     }
 
     const headerY = y
-    if (avatar) body += bitmap(avatar, x, y, side, side, true)
+    if (avatar) body += bitmap([{ data: avatar.data, height: side }], x, y, side, side, "avatar")
     else
       body +=
         `<rect x="${x}" y="${y}" width="${side}" height="${side}" rx="12" fill="${theme.border}"/>` +
@@ -203,8 +250,11 @@ export function svgCard(input: Thread, media: Map<string, string>) {
       y += 38
     }
     for (const block of p.blocks) {
-      if ("pictures" in block) block.pictures.forEach(photo)
-      else {
+      if ("pictures" in block) {
+        if (join) {
+          if (block.pictures[0] === pictures[0]) photos(pictures)
+        } else for (const picture of block.pictures) photos([picture])
+      } else {
         const size =
           block.style === "heading" || block.style === "title"
             ? 30
@@ -298,10 +348,10 @@ export async function card(
   manager?: ReturnType<typeof fontManager>,
 ) {
   signal.throwIfAborted()
+  const { svg, height, points } = svgCard(thread, media)
   ready ??= initWasm(unpack("resvg.wasm.gz"))
   await ready
   signal.throwIfAborted()
-  const { svg, height, points } = svgCard(thread, media)
   const font = fontBuffers(points, manager)
   return fitCard(height, 1080, signal, (width) => {
     const source = new Resvg(svg, {

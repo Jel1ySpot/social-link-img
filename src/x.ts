@@ -117,8 +117,7 @@ function imageRequests(url: URL) {
   return [url.href]
 }
 
-// Images are fetched independently, without Cookie, Authorization or cross-host redirects.
-export async function images(fetch: typeof globalThis.fetch, thread: Thread, signal: AbortSignal) {
+export function mediaUrls(thread: Thread) {
   const urls = new Set<string>()
   function collect(post: Post) {
     for (const block of post.blocks)
@@ -127,6 +126,12 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
     if (post.avatar) urls.add(post.avatar)
   }
   thread.posts.forEach(collect)
+  return urls
+}
+
+// Images are fetched independently, without Cookie, Authorization or cross-host redirects.
+export async function images(fetch: typeof globalThis.fetch, thread: Thread, signal: AbortSignal) {
+  const urls = mediaUrls(thread)
   const results = new Map<string, string>()
   const queue = urls.values()
   const MiB = 1024 * 1024
@@ -161,5 +166,7 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
     }
   }
   await Promise.all(Array.from({ length: 4 }, worker))
+  signal.throwIfAborted()
+  if (results.size !== urls.size) throw new CardError("图片加载失败，未生成卡片。")
   return results
 }

@@ -1,4 +1,4 @@
-export type Picture = { url: string; alt?: string; label?: string }
+export type Picture = { url: string; label?: string }
 export type Block =
   { text: string; style?: "title" | "heading" | "aside" | "code" } | { pictures: Picture[] }
 export interface Post {
@@ -24,10 +24,6 @@ type XObject = Record<string, any>
 const list = (value: unknown): XObject[] =>
   Array.isArray(value) ? value.filter((x) => x && typeof x === "object") : []
 const str = (x: unknown) => (typeof x === "string" ? x : "")
-const altText = (value: unknown) =>
-  str(value)
-    .trim()
-    .replace(/^配图\s*(?:\d+\s*)?(?:[：:]\s*|$)/u, "")
 const statusId = (x: unknown) => (/^[1-9]\d{0,19}$/.test(str(x)) ? str(x) : undefined)
 const unescapeText = (s: string) =>
   s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")
@@ -41,7 +37,7 @@ function articleBlocks(article: XObject): Block[] {
   function picture(m?: XObject) {
     const info = m?.media_info
     const url = str(info?.original_img_url || info?.preview_image?.original_img_url)
-    if (url) return { url, alt: altText(m?.media_metadata?.alt_text?.text) }
+    if (url) return { url }
   }
   const cover = picture(article.cover_media)
   if (cover) {
@@ -150,7 +146,6 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
     if (!url) continue
     pictures.push({
       url,
-      alt: altText(m.ext_alt_text),
       label: m.type === "video" ? "视频" : m.type === "animated_gif" ? "GIF" : undefined,
     })
     if (m.url) text = text.replaceAll(str(m.url), "")

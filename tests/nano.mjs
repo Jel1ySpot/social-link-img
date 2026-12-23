@@ -104,6 +104,10 @@ try {
     assert.equal(name, "x-20.png")
     assert.match(src, /^data:image\/png;base64,iVBORw0KGgo/)
   }
+  const errors = await client.call(id, "broken-image", {})
+  assert.equal(errors.length, 1)
+  assert.equal(errors[0][3], null)
+  assert.match(errors[0][4], /图片加载失败/)
   const masked = await client.call(id, "mask-test", false)
   assert.match(masked, /^[0-9a-f]{64}$/)
   assert.equal(masked, await client.call(id, "mask-test", true))
