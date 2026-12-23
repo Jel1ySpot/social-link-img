@@ -56,13 +56,24 @@ export async function detail(
   values: Readonly<Values>,
   id: string,
   signal: AbortSignal,
+  handle = "i",
 ) {
   const headers = session(values)
   const url = detailURL(id, String(values.queryId || "").trim() || undefined)
+  const author = /^[a-z0-9_]{1,15}$/i.test(handle) ? handle : "i"
   const res = await fetch(url, {
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(18000)]),
-    headers: { ...headers, accept: "application/json", referer: "https://x.com/i/status/" + id },
+    headers: {
+      ...headers,
+      accept: "*/*",
+      "accept-language": "zh-CN,zh;q=0.9,zh-Hans;q=0.8,zh-TW;q=0.7,en;q=0.6",
+      "cache-control": "no-cache",
+      "content-type": "application/json",
+      pragma: "no-cache",
+      priority: "u=1, i",
+      referer: "https://x.com/" + author + "/status/" + id,
+    },
   })
   if (!res.ok) {
     await res.body?.cancel()

@@ -61,6 +61,19 @@ test("TweetDetail 三组 JSON 查询参数独立，Cookie 派生 CSRF 且用户�
       assert.equal(headers.get("cookie"), "auth_token=test-session; ct0=test-csrf; lang=en")
       assert.equal(headers.get("authorization"), "Bearer mock-auth")
       assert.equal(headers.get("x-csrf-token"), "test-csrf")
+      assert.equal(headers.get("accept"), "*/*")
+      assert.equal(
+        headers.get("accept-language"),
+        "zh-CN,zh;q=0.9,zh-Hans;q=0.8,zh-TW;q=0.7,en;q=0.6",
+      )
+      assert.equal(headers.get("cache-control"), "no-cache")
+      assert.equal(headers.get("content-type"), "application/json")
+      assert.equal(headers.get("pragma"), "no-cache")
+      assert.equal(headers.get("priority"), "u=1, i")
+      assert.equal(headers.get("referer"), "https://x.com/i/status/20")
+      assert.equal(headers.get("x-twitter-active-user"), "yes")
+      assert.equal(headers.get("x-twitter-auth-type"), "OAuth2Session")
+      assert.equal(headers.get("x-twitter-client-language"), "zh-cn")
       assert.equal(init?.redirect, "error")
       return Response.json(example())
     },
@@ -80,6 +93,26 @@ test("TweetDetail 三组 JSON 查询参数独立，Cookie 派生 CSRF 且用户�
     detail(async () => new Response(null, { status: 429 }), values, "1", signal),
     /频繁/,
   )
+})
+test("Referer 仅来自合法账号和当前帖 ID", async () => {
+  for (const [author, expected] of [
+    ["spzblks", "spzblks"],
+    ["evil.org/?x=", "i"],
+  ] as const) {
+    await detail(
+      async (_, init) => {
+        assert.equal(
+          new Headers(init?.headers).get("referer"),
+          "https://x.com/" + expected + "/status/20",
+        )
+        return Response.json(example())
+      },
+      values,
+      "20",
+      signal,
+      author,
+    )
+  }
 })
 test("长文和引用不截断，链条只收父帖，图片保留顺序及替代文字", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)

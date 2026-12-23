@@ -3,7 +3,7 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -40,7 +40,7 @@
     }
   },
   "files": {
-    "plugin.js": "a68c1e7597daf793b845f88e96dee3dd7e9558603b6bc4fd8b4aaa4b67881e3a",
+    "plugin.js": "ee0a9a20c3afb1b3ab0642118291289498504cb4e75f6b41dfd81438c52d84c6",
     "assets/MPL.txt": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
     "assets/NotoSansSC.ttf.gz": "4467a6457bda7bf2a50cd04fb4551e93c6c73dde4aec5457800619a89a316a83",
     "assets/OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",

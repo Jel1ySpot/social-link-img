@@ -27,6 +27,8 @@ export default {
           )
         }
         if (
+          init.headers.referer !== "https://x.com/river/status/20" ||
+          init.headers.priority !== "u=1, i" ||
           init.headers["x-csrf-token"] !== "csrf-test" ||
           init.headers.authorization !== "Bearer auth-test" ||
           !init.headers.cookie.includes("session-test")

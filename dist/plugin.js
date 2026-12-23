@@ -417,20 +417,25 @@ async function ae(e, t) {
 		await n.cancel().catch(() => {});
 	}
 }
-async function oe(e, t, n, r) {
-	let i = ie(t), a = await e(re(n, String(t.queryId || "").trim() || void 0), {
+async function oe(e, t, n, r, i = "i") {
+	let a = ie(t), o = re(n, String(t.queryId || "").trim() || void 0), s = /^[a-z0-9_]{1,15}$/i.test(i) ? i : "i", c = await e(o, {
 		redirect: "error",
 		signal: AbortSignal.any([r, AbortSignal.timeout(18e3)]),
 		headers: {
-			...i,
-			accept: "application/json",
-			referer: "https://x.com/i/status/" + n
+			...a,
+			accept: "*/*",
+			"accept-language": "zh-CN,zh;q=0.9,zh-Hans;q=0.8,zh-TW;q=0.7,en;q=0.6",
+			"cache-control": "no-cache",
+			"content-type": "application/json",
+			pragma: "no-cache",
+			priority: "u=1, i",
+			referer: "https://x.com/" + s + "/status/" + n
 		}
 	});
-	if (!a.ok) throw await a.body?.cancel(), a.status === 401 || a.status === 403 ? new w("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。") : a.status === 429 ? new w("X 请求过于频繁，请稍后再试。") : a.status === 404 ? new w("X 未找到帖子或 TweetDetail 查询 ID 已变更。") : new w("X 请求失败，HTTP " + a.status);
-	let o = C(JSON.parse((await ae(a, 0xc00000)).toString("utf8")));
-	if (!o.has(n)) throw new w("X 未返回可分享的帖子，请检查链接、会话或可见范围。");
-	return o;
+	if (!c.ok) throw await c.body?.cancel(), c.status === 401 || c.status === 403 ? new w("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。") : c.status === 429 ? new w("X 请求过于频繁，请稍后再试。") : c.status === 404 ? new w("X 未找到帖子或 TweetDetail 查询 ID 已变更。") : new w("X 请求失败，HTTP " + c.status);
+	let l = C(JSON.parse((await ae(c, 0xc00000)).toString("utf8")));
+	if (!l.has(n)) throw new w("X 未返回可分享的帖子，请检查链接、会话或可见范围。");
+	return l;
 }
 async function se(e, t, n) {
 	let r = /* @__PURE__ */ new Set();
@@ -2066,18 +2071,22 @@ async function* cu(t, n, r) {
 }
 // src/index.ts
 function lu(e) {
-	let t = e.segments?.map((e) => e.type === "text" ? e.text : " ").join("") ?? e.text;
-	return [...new Set(Array.from(t.matchAll(/(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])/gi), (e) => e[1]))];
+	let t = e.segments?.map((e) => e.type === "text" ? e.text : " ").join("") ?? e.text, n = /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:([a-z0-9_]{1,15})\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])/gi, r = /* @__PURE__ */ new Map();
+	for (let [, e, i] of t.matchAll(n)) i && !r.has(i) && r.set(i, e ?? "i");
+	return r;
 }
-function uu(e, t, n, r) {
+function uu(e) {
+	return [...lu(e).keys()];
+}
+function du(e, t, n, r) {
 	let i = String(e ?? "").trim();
 	if (!i) return t;
 	let a = Number(i);
 	if (!/^\d+$/.test(i) || a < 1 || a > n) throw Error(`${r}需填写 1 至 ${n} 的整数`);
 	return a;
 }
-var du = { setup(e) {
-	let { values: t } = e, n = uu(t.depth, 12, 40, "回复链最多显示帖数"), r = uu(t.maxLinks, 3, 10, "每条消息最多处理的链接数"), i = Promise.resolve();
+var ed = { setup(e) {
+	let { values: t } = e, n = du(t.depth, 12, 40, "回复链最多显示帖数"), r = du(t.maxLinks, 3, 10, "每条消息最多处理的链接数"), i = Promise.resolve();
 	e.action("test-render", async (t, n) => {
 		let r = AbortSignal.any([
 			e.signal,
@@ -2106,22 +2115,22 @@ var du = { setup(e) {
 		});
 		return i = a.then(() => {}, () => {}), a;
 	}), e.on("bot.message", async (a, o) => {
-		let s = lu(a).slice(0, r);
+		let s = [...lu(a)].slice(0, r);
 		if (!s.length) return;
 		let c = AbortSignal.any([e.signal, o.signal]), l = i.then(async () => {
-			for (let r of s) {
+			for (let [r, i] of s) {
 				if (c.aborted) return;
-				let i = AbortSignal.any([c, AbortSignal.timeout(9e4)]);
+				let o = AbortSignal.any([c, AbortSignal.timeout(9e4)]);
 				try {
-					let o = await te(r, (n) => oe(e.fetch, t, n, i), n, i), s = await se(e.fetch, o, i), c = 0;
-					for await (let e of cu(o, s, i)) {
-						i.throwIfAborted();
+					let s = await te(r, (n) => oe(e.fetch, t, n, o, n === r ? i : "i"), n, o), c = await se(e.fetch, s, o), l = 0;
+					for await (let e of cu(s, c, o)) {
+						o.throwIfAborted();
 						let t = e.startsWith("data:image/png") ? "png" : "jpg";
-						await a.reply([g.image(e, `x-${r}-${++c}.${t}`)], { quote: !0 });
+						await a.reply([g.image(e, `x-${r}-${++l}.${t}`)], { quote: !0 });
 					}
 				} catch (e) {
 					if (c.aborted) return;
-					let t = e instanceof w ? e.message : i.aborted ? "处理超时。" : "获取或发送图片失败。";
+					let t = e instanceof w ? e.message : o.aborted ? "处理超时。" : "获取或发送图片失败。";
 					await a.reply("X 卡片 · " + t, { quote: !0 });
 				}
 			}
@@ -2129,4 +2138,4 @@ var du = { setup(e) {
 		i = l.catch(() => {}), await l;
 	}), e.dispose(() => i);
 } };
-export { du as default, lu as links };
+export { ed as default, uu as links };

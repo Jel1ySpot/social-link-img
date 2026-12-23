@@ -3,12 +3,20 @@ import { conversation } from "./posts"
 import { CardError, detail, images } from "./x"
 import { cards } from "./render"
 
-export function links(message: Pick<Received, "segments" | "text">) {
+function shares(message: Pick<Received, "segments" | "text">) {
   const text =
     message.segments?.map((s) => (s.type === "text" ? s.text : " ")).join("") ?? message.text
   const re =
-    /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])/gi
-  return [...new Set(Array.from(text.matchAll(re), (m) => m[1]!))]
+    /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:([a-z0-9_]{1,15})\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])/gi
+  const found = new Map<string, string>()
+  for (const [, handle, id] of text.matchAll(re)) {
+    if (id && !found.has(id)) found.set(id, handle ?? "i")
+  }
+  return found
+}
+
+export function links(message: Pick<Received, "segments" | "text">) {
+  return [...shares(message).keys()]
 }
 
 function limit(value: unknown, fallback: number, maximum: number, label: string) {
@@ -65,17 +73,17 @@ export default {
       return job
     })
     ctx.on("bot.message", async (message, meta) => {
-      const ids = links(message).slice(0, maxLinks)
-      if (!ids.length) return
+      const posts = [...shares(message)].slice(0, maxLinks)
+      if (!posts.length) return
       const signal = AbortSignal.any([ctx.signal, meta.signal])
       const job = pending.then(async () => {
-        for (const id of ids) {
+        for (const [id, handle] of posts) {
           if (signal.aborted) return
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
           try {
             const thread = await conversation(
               id,
-              (key) => detail(ctx.fetch, values, key, deadline),
+              (key) => detail(ctx.fetch, values, key, deadline, key === id ? handle : "i"),
               depth,
               deadline,
             )
