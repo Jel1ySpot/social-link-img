@@ -4,6 +4,7 @@ import plugin, { links } from "../src/index"
 import { documentHTML } from "../src/card"
 import { card, svgCard, wrap } from "../src/render"
 import { fitCard } from "../src/size"
+import { theme } from "../src/style"
 import { imageSize } from "image-size"
 import { mediaLimit } from "../pi-bot/sdk"
 import { conversation, indexPosts } from "../src/posts"
@@ -216,6 +217,56 @@ test("长文和引用不截断，链条只收父帖，图片保留顺序及替�
   assert.doesNotMatch(html, /无关评论|截断文本/)
   assert.ok(html.indexOf("落日橙") > 0 && html.indexOf("落日橙") < html.indexOf("暮色蓝"))
   assert.match(html, /128493/)
+})
+test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用图片都带细边框", () => {
+  const media = new Map<string, string>()
+  function illustrated(id: string, text: string) {
+    const post = tweet(id, text)
+    const url = "https://pbs.twimg.com/media/" + id + ".png"
+    media.set(
+      url,
+      "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
+    )
+    return {
+      ...post,
+      legacy: {
+        ...post.legacy,
+        favorite_count: 7600,
+        entities: { media: [{ type: "photo", media_url_https: url, ext_alt_text: "配图" }] },
+      },
+    }
+  }
+  const focal = {
+    ...illustrated("21", "主帖内容"),
+    quoted_status_result: { result: illustrated("19", "原帖内容") },
+  }
+  const thread = { posts: [indexPosts(response(focal)).get("21")!] }
+  const html = documentHTML(thread, media)
+  const { svg } = svgCard(thread, media)
+  assert.match(html, /<blockquote><article>.*原帖内容.*<\/article><\/blockquote>/s)
+  assert.equal(html.match(/class="photo"/g)?.length, 2)
+  assert.match(html, /border:1px solid/)
+  assert.equal(svg.match(/<rect [^>]*stroke-width="1"/g)?.length, 2)
+  assert.ok(svg.indexOf(theme.inset) > svg.indexOf("主帖内容"))
+  for (const source of [html, svg]) {
+    assert.match(source, /主帖内容.*原帖内容.*7\.6k.*status\/19.*status\/21/s)
+    assert.doesNotMatch(source, /引用|分享帖|配图|帖子详情/)
+    for (const color of [theme.canvas, theme.panel, theme.inset, theme.like])
+      assert.ok(source.includes(color))
+  }
+})
+test("引用不可用时只保留原帖地址，不加引用提示", () => {
+  const post = tweet("24", "可见内容")
+  const result = indexPosts(
+    response({
+      ...post,
+      legacy: { ...post.legacy, is_quote_status: true, quoted_status_id_str: "23" },
+    }),
+  )
+  assert.deepEqual(result.get("24")!.blocks, [
+    { text: "可见内容" },
+    { text: "https://x.com/i/status/23", style: "aside" },
+  ])
 })
 test("整条回复链生成一张长图，保留正文末段、引用和底部链接", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)

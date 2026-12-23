@@ -172,11 +172,13 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
   if (article) blocks.push(...articleBlocks(article))
   blocks.push(...cardBlocks(t.card))
   const quote = depth < 3 ? decode(t.quoted_status_result?.result, depth + 1) : undefined
-  if (l.is_quote_status && !quote)
-    blocks.push({
-      text: "引用帖未展开 " + str(l.quoted_status_permalink?.expanded),
-      style: "aside",
-    })
+  if (l.is_quote_status && !quote) {
+    const quotedId = statusId(l.quoted_status_id_str)
+    const link =
+      str(l.quoted_status_permalink?.expanded) ||
+      (quotedId ? "https://x.com/i/status/" + quotedId : "")
+    if (link && !text.includes(link)) blocks.push({ text: link, style: "aside" })
+  }
   const noteText = str(t.birdwatch_pivot?.subtitle?.text)
   if (noteText) blocks.push({ style: "aside", text: "社区附注 · " + noteText })
   const counts = {

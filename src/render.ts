@@ -6,6 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
 import { render } from "./browser"
 import { documentHTML } from "./card"
+import { theme, icon, footer } from "./style"
 import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
 
@@ -68,127 +69,186 @@ export function wrap(text: string, width: number, size: number) {
   }
   return lines
 }
-function label(x: number, y: number, text: string, size: number, color: string) {
-  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" xml:space="preserve">${xml(text)}</text>`
-}
-function bitmap(data: string, x: number, y: number, w: number, h: number) {
-  return `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" xlink:href="${data}"/>`
+function label(
+  x: number,
+  y: number,
+  text: string,
+  size: number,
+  color: string,
+  anchor = "start",
+  bold = false,
+) {
+  return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="${anchor}" ${bold ? `stroke="${color}" stroke-width="0.65"` : ""} xml:space="preserve">${xml(text)}</text>`
 }
 export function svgCard(thread: Thread, media: Map<string, string>) {
-  const margin = 36,
-    right = 720 - margin
-  let y = margin,
-    body = "",
-    left = margin,
-    avatarId = 0
-  const ink = "#17202a",
-    muted = "#64717f",
-    rule = "#dde3e8"
-  function paragraph(text: string, size = 21, color = ink, gap = 10) {
-    const lineHeight = Math.round(size * 1.55)
-    for (const line of wrap(text, right - left, size)) {
-      if (line) body += label(left, y + size, line, size, color)
-      y += line ? lineHeight : Math.ceil(size * 0.8)
-    }
-    y += gap
+  const { text: ink, muted } = theme
+  let clipId = 0
+
+  function bitmap(data: string, x: number, y: number, w: number, h: number, avatar = false) {
+    const id = "clip" + clipId++
+    const r = Math.min(avatar ? 12 : 26, w / 2, h / 2)
+    const frame = `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/>`
+    const edge = avatar
+      ? ""
+      : `<rect x="${x + 0.5}" y="${y + 0.5}" width="${w - 1}" height="${h - 1}" rx="${r - 0.5}" fill="none" stroke="${theme.border}" stroke-width="1"/>`
+    return `<defs><clipPath id="${id}">${frame}</clipPath></defs>
+      <g clip-path="url(#${id})"><image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="${avatar ? "xMidYMid slice" : "xMidYMid meet"}" xlink:href="${data}"/></g>${edge}`
   }
-  function photo(p: Picture) {
-    const data = media.get(p.url)
-    let drawn = false
-    if (data && /^data:image\/(jpeg|png|gif);base64,/.test(data)) {
-      try {
-        const dimensions = imageSize(Buffer.from(data.slice(data.indexOf(",") + 1), "base64"))
-        const width = right - left
-        if (dimensions.height * dimensions.width <= 20000000) {
-          const height = Math.min(
-            3200,
-            Math.max(1, Math.round((width * dimensions.height) / dimensions.width)),
-          )
-          body += bitmap(data, left, y, width, height)
-          y += height + 10
-          drawn = true
-        }
-      } catch {
-        /* Preserve the link and alt text for unavailable previews. */
-      }
-    }
-    const details = [
-      p.label ? p.label + " · 预览" : "",
-      !drawn ? "未能加载 " + p.url : "",
-      p.alt,
-    ].filter(Boolean)
-    if (details.length) paragraph(details.join(" · "), 17, muted)
-  }
-  function post(p: Post, tag: string, depth = 0) {
-    const x = margin + depth * 24
-    const top = y
-    const avatar = media.get(p.avatar ?? "")
+
+  function post(p: Post, top: number, margin: number, quoted = false) {
+    const padding = quoted ? 18 : 23
+    const x = margin + padding,
+      width = 720 - 2 * x
+    const side = quoted ? 56 : 82,
+      mark = quoted ? 35 : 54
     const name = p.name || p.handle || "X"
-    const side = depth ? 44 : 52
-    const circle = `<circle cx="${x + side / 2}" cy="${y + side / 2}" r="${side / 2}"/>`
-    if (avatar) {
-      const clip = "avatar" + avatarId++
-      body += `<defs><clipPath id="${clip}">${circle}</clipPath></defs><g clip-path="url(#${clip})">${bitmap(avatar, x, y, side, side)}</g>`
-    } else {
-      body +=
-        `<g fill="#edf1f4">${circle}</g>` +
-        label(x + side / 2 - 10, y + side / 2 + 7, Array.from(name)[0]!, 20, muted)
+    const avatar = media.get(p.avatar ?? "")
+    let body = "",
+      y = top + padding + (quoted ? 0 : 6)
+    function paragraph(text: string, size: number, color = ink, gap = 12) {
+      const lineHeight = Math.round(size * 1.42)
+      for (const line of wrap(text, width, size)) {
+        if (line) body += label(x, y + size, line, size, color)
+        y += line ? lineHeight : Math.ceil(size * 0.7)
+      }
+      y += gap
     }
-    left = x + side + 14
-    paragraph(
-      [tag, name, p.verified ? "✓" : ""].filter(Boolean).join("  "),
-      depth ? 18 : 21,
-      ink,
-      0,
-    )
-    const date = Date.parse(p.date)
-    const time = Number.isFinite(date)
-      ? new Date(date).toISOString().slice(0, 19).replace("T", " ") + " UTC"
-      : p.date
-    paragraph("@" + p.handle + "  ·  " + time, 15, muted, 16)
-    left = x
-    if (p.replyingTo) paragraph("回复 @" + p.replyingTo, 16, muted)
+    function photo(picture: Picture) {
+      const data = media.get(picture.url)
+      let drawn = false
+      if (data && /^data:image\/(jpeg|png|gif);base64,/.test(data)) {
+        try {
+          const d = imageSize(Buffer.from(data.slice(data.indexOf(",") + 1), "base64"))
+          if (d.height * d.width <= 20000000) {
+            const scale = Math.min(width / d.width, 3200 / d.height)
+            const w = Math.max(1, Math.round(d.width * scale))
+            const h = Math.max(1, Math.round(d.height * scale))
+            y += 8
+            body += bitmap(data, x + (width - w) / 2, y, w, h)
+            y += h + 10
+            drawn = true
+          }
+        } catch {
+          // Leave the URL and description visible for unsupported images.
+        }
+      }
+      const caption = [
+        picture.label ? picture.label + " · 预览" : "",
+        !drawn ? "未能加载 " + picture.url : "",
+        picture.alt,
+      ].filter(Boolean)
+      if (caption.length) paragraph(caption.join(" · "), 17, muted)
+    }
+
+    const headerY = y
+    if (avatar) body += bitmap(avatar, x, y, side, side, true)
+    else
+      body +=
+        `<rect x="${x}" y="${y}" width="${side}" height="${side}" rx="12" fill="${theme.border}"/>` +
+        label(x + side / 2, y + side / 2 + 10, Array.from(name)[0]!, 30, ink, "middle")
+    body += `<g transform="translate(${x + width - mark - 12} ${y + (side - mark) / 2}) scale(${mark / 24})">${icon("x")}</g>`
+    const authorX = x + side + 14,
+      nameSize = quoted ? 21 : 28
+    const nameWidth = width - side - mark - 50
+    const names = wrap(name + (p.verified ? " ✓" : ""), nameWidth, nameSize)
+    const handles = wrap("@" + p.handle, nameWidth, nameSize - 1)
+    const line = Math.round(nameSize * 1.35)
+    y += Math.max(0, (side - (names.length + handles.length) * line) / 2)
+    for (const str of names) {
+      body += label(authorX, y + nameSize, str, nameSize, ink, "start", true)
+      y += line
+    }
+    for (const str of handles) {
+      body += label(authorX, y + nameSize - 1, str, nameSize - 1, muted)
+      y += line
+    }
+    y = Math.max(y, headerY + side) + (quoted ? 12 : 18)
+    if (p.replyingTo) paragraph("↳ @" + p.replyingTo, 18, muted)
     for (const block of p.blocks) {
       if ("pictures" in block) block.pictures.forEach(photo)
-      else
-        paragraph(
-          block.text,
+      else {
+        const size =
           block.style === "heading" || block.style === "title"
-            ? 26
+            ? 30
             : block.style === "aside"
-              ? 17
-              : depth
-                ? 19
-                : 21,
-          block.style === "aside" ? muted : ink,
-        )
+              ? 18
+              : quoted
+                ? 22
+                : 26
+        paragraph(block.text, size, block.style === "aside" ? muted : ink)
+      }
     }
     if (p.quote) {
-      y += 12
-      post(p.quote, "引用", depth + 1)
-      y += 14
+      const nested = post(p.quote, y + 8, x, true)
+      body += nested.svg
+      y = nested.bottom + 10
     }
-    left = x
-    y += 6
-    if (p.stats.length) paragraph(p.stats.map(([k, v]) => v + " " + k).join("    "), 15, muted, 3)
-    paragraph(`x.com/${p.handle || "i"}/status/${p.id}`, 15, muted, 0)
-    if (depth) body += `<path d="M${x - 22} ${top}V${y}" stroke="${rule}" stroke-width="3"/>`
+    const { metrics, info, extra } = footer(p)
+    if (metrics.length) {
+      y += quoted ? 6 : 14
+      const symbol = quoted ? 24 : 32
+      const font = quoted ? 19 : 25
+      const gap = quoted ? 8 : 11
+      const items = metrics.map(({ key, count }) => {
+        const textWidth = Array.from(count).reduce(
+          (w, c) => w + ((widths[c.charCodeAt(0) - 32] ?? 100) * font) / 100,
+          0,
+        )
+        return { key, count, width: symbol + gap + textWidth }
+      })
+      const total = items.reduce((sum, a) => sum + a.width, 0)
+      const scale = Math.min(1, width / (total + 18 * (items.length - 1)))
+      const spacing = (width / scale - total) / Math.max(1, items.length - 1)
+      let pos = 0
+      body += `<g transform="translate(${x} ${y}) scale(${scale})">`
+      for (const item of items) {
+        body += `<g transform="translate(${pos} 0) scale(${symbol / 24})">${icon(item.key)}</g>`
+        body += label(
+          pos + symbol + gap,
+          (symbol + font * 0.72) / 2,
+          item.count,
+          font,
+          item.key === "喜欢" ? theme.like : ink,
+        )
+        pos += item.width + spacing
+      }
+      body += "</g>"
+      y += Math.ceil(scale * symbol) + 12
+    }
+    const textSize = quoted ? 13 : 14
+    paragraph(info, textSize, muted, 0)
+    if (extra.length) {
+      const extraWidth = extra.reduce((sum, item) => sum + 36 + item.count.length * 8, 0) - 14
+      const infoWidth = Array.from(info).reduce(
+        (sum, c) => sum + ((widths[c.charCodeAt(0) - 32] ?? 100) * textSize) / 100,
+        0,
+      )
+      if (infoWidth + extraWidth + 12 > width) y += 21
+      let cursor = x + width - extraWidth
+      for (const item of extra) {
+        body += `<g transform="translate(${cursor} ${y - 19}) scale(${17 / 24})">${icon(item.key)}</g>`
+        body += label(cursor + 22, y - 6, item.count, 14, muted)
+        cursor += 36 + item.count.length * 8
+      }
+    }
+    const bottom = y + padding - 4
+    const svg = `<rect x="${margin}" y="${top}" width="${720 - margin * 2}" height="${bottom - top}" rx="${quoted ? 22 : 30}" fill="${quoted ? theme.inset : theme.panel}" stroke="${theme.border}" stroke-width="2"/>${body}`
+    return { svg, bottom }
   }
-  if (thread.missing) paragraph("更早的上文未展开 · x.com/i/status/" + thread.missing, 16, muted)
-  thread.posts.forEach((p, i) => {
-    if (i) {
-      y += 24
-      body += `<path d="M${margin} ${y}H${right}" stroke="${rule}"/>`
-      y += 24
-    }
-    post(
-      p,
-      thread.posts.length === 1 ? "" : i === thread.posts.length - 1 ? "分享帖" : String(i + 1),
-    )
-  })
-  const height = y + margin
+  let y = 20,
+    body = ""
+  if (thread.missing) {
+    body += label(24, y + 17, "更早的上文未展开 · x.com/i/status/" + thread.missing, 17, muted)
+    y += 36
+  }
+  for (const p of thread.posts) {
+    const item = post(p, y, 20)
+    body += item.svg
+    y = item.bottom + 20
+  }
+  const height = Math.ceil(y)
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}" font-family="Noto Sans SC">
-    <rect width="720" height="${height}" fill="white"/>${body}</svg>`
+    <rect width="720" height="${height}" fill="${theme.canvas}"/>${body}</svg>`
   return { svg, height }
 }
 
