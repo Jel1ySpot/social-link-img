@@ -1,11 +1,8 @@
-import { existsSync } from "node:fs"
 import { readAsset } from "./assets"
 import { caption, maskThread } from "./mask"
 import { gunzipSync } from "node:zlib"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
-import { render } from "./browser"
-import { documentHTML } from "./card"
 import { theme, icon, footer } from "./style"
 import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
@@ -253,23 +250,9 @@ export function svgCard(input: Thread, media: Map<string, string>) {
 
 export async function card(thread: Thread, media: Map<string, string>, signal: AbortSignal) {
   signal.throwIfAborted()
-  if (
-    process.env.SOCIAL_LINK_CHROMIUM ||
-    [
-      "/usr/bin/chromium",
-      "/usr/bin/chromium-browser",
-      "/usr/bin/google-chrome",
-      "/usr/bin/chrome-headless-shell",
-    ].some((path) => existsSync(path))
-  ) {
-    try {
-      return await render(documentHTML(thread, media), signal)
-    } catch {
-      signal.throwIfAborted()
-    }
-  }
   ready ??= initWasm(asset("resvg.wasm.gz"))
   await ready
+  signal.throwIfAborted()
   font ??= asset("NotoSansSC.ttf.gz")
   const { svg, height } = svgCard(thread, media)
   return fitCard(height, 1080, signal, (width) => {

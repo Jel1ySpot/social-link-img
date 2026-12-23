@@ -55,8 +55,7 @@ export default {
           signal,
         )
         const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
-        if (!((data[0] === 255 && data[1] === 216) || (data[0] === 137 && data[1] === 80)))
-          throw new CardError("无效的卡片图片")
+        if (data.readUInt32BE(0) !== 0x89504e47) throw new CardError("无效的卡片图片")
         return { ok: true, pages: 1, bytes: data.length }
       })
       pending = job.then(
@@ -83,9 +82,8 @@ export default {
             const media = await images(ctx.fetch, thread, deadline)
             const data = await card(thread, media, deadline)
             deadline.throwIfAborted()
-            const ext = data.startsWith("data:image/png") ? "png" : "jpg"
             const fileId = mask(id).replaceAll("*", "_")
-            await message.reply([h.image(data, `x-${fileId}.${ext}`)], { quote: true })
+            await message.reply([h.image(data, `x-${fileId}.png`)], { quote: true })
           } catch (error) {
             if (signal.aborted) return
             const reason =

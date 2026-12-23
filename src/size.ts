@@ -1,19 +1,19 @@
 import { mediaLimit } from "../pi-bot/sdk"
 import { CardError } from "./x"
 
-// Both renderers lay out the entire card at 720 CSS pixels before rasterizing.
-export async function fitCard(
+// The SVG has a fixed layout width of 720 units.
+export function fitCard(
   height: number,
   preferredWidth: number,
   signal: AbortSignal,
-  encode: (width: number) => string | Promise<string>,
+  encode: (width: number) => string,
 ) {
   // Limit the long edge and the RGBA buffer (about 64 MiB) independently.
   const ratio = height / 720
   let width = Math.floor(Math.min(preferredWidth, 32000 / ratio, Math.sqrt(16000000 / ratio)))
   while (width > 0) {
     signal.throwIfAborted()
-    const data = await encode(width)
+    const data = encode(width)
     signal.throwIfAborted()
     const bytes =
       ((data.length - data.indexOf(",") - 1) * 3) / 4 -

@@ -85,9 +85,8 @@ try {
   for (const [quote, thread, name, src] of pages) {
     assert.equal(quote, "msg")
     assert.equal(thread, "thread")
-    const ext = src.startsWith("data:image/png") ? "png" : "jpg"
-    assert.equal(name, "x-20." + ext)
-    assert.match(src, /^data:image\/(jpeg;base64,\/9j|png;base64,iVBO)/)
+    assert.equal(name, "x-20.png")
+    assert.match(src, /^data:image\/png;base64,iVBORw0KGgo/)
   }
   const masked = await client.call(id, "mask-test", false)
   assert.match(masked, /^[0-9a-f]{64}$/)

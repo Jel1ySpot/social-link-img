@@ -1,7 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readAsset } from "../src/assets"
-import { documentHTML } from "../src/card"
 import { mask } from "../src/mask"
 import { svgCard } from "../src/render"
 import type { Post, Thread } from "../src/posts"
@@ -19,7 +18,7 @@ test("词库内每一条都能命中，重叠、重复、繁体、全角及带�
   assert.equal(mask(ordinary), ordinary)
 })
 
-test("HTML 与 SVG 同时处理账号、头像首字、文章、引用、上文、图片说明和链接，保留图片索引", () => {
+test("SVG 处理账号、头像首字、文章、引用、上文、图片说明和链接，保留图片索引", () => {
   const url = "https://pbs.twimg.com/media/XiJinping.png"
   const post: Post = {
     id: "123896456",
@@ -51,25 +50,24 @@ test("HTML 与 SVG 同时处理账号、头像首字、文章、引用、上文�
   for (const loaded of [false, true]) {
     const media = new Map<string, string>()
     if (loaded) media.set(url, png)
-    for (const layout of [documentHTML(thread, media), svgCard(thread, media).svg]) {
-      assert.doesNotMatch(
-        layout,
-        /习|習|XiJinping|Mao_Zedong|中共|六四|天安门|胡锦涛|李克强|毛泽东|江泽民|8964/i,
-      )
-      for (const text of [
-        "上文：***",
-        "前文里的***",
-        "标题：*****",
-        "第一段，**。",
-        "说明：***",
-        "引用原文：***",
-        "@*********",
-        "x.com/*********/status/123****56",
-      ])
-        assert.ok(layout.includes(text), text)
-      assert.equal(layout.includes(png), loaded)
-      assert.equal(layout.includes("未能加载"), !loaded)
-    }
+    const layout = svgCard(thread, media).svg
+    assert.doesNotMatch(
+      layout,
+      /习|習|XiJinping|Mao_Zedong|中共|六四|天安门|胡锦涛|李克强|毛泽东|江泽民|8964/i,
+    )
+    for (const text of [
+      "上文：***",
+      "前文里的***",
+      "标题：*****",
+      "第一段，**。",
+      "说明：***",
+      "引用原文：***",
+      "@*********",
+      "x.com/*********/status/123****56",
+    ])
+      assert.ok(layout.includes(text), text)
+    assert.equal(layout.includes(png), loaded)
+    assert.equal(layout.includes("未能加载"), !loaded)
   }
   assert.deepEqual(thread, before)
 })

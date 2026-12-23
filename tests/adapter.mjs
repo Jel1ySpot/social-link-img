@@ -9,7 +9,7 @@ export default {
     const receive = ctx.bot("fixture", (msg) => {
       const img = msg.segments?.[0]
       const digest = img?.src && createHash("sha256").update(img.src).digest("hex")
-      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 27), msg.text, digest])
+      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 34), msg.text, digest])
     })
     ctx.action("send", async (text) => {
       out.length = 0

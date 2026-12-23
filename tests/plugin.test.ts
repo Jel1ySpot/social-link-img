@@ -1,7 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import plugin, { links } from "../src/index"
-import { documentHTML } from "../src/card"
 import { card, svgCard, wrap } from "../src/render"
 import { fitCard } from "../src/size"
 import { theme } from "../src/style"
@@ -154,9 +153,9 @@ test("按 tweet-ID 选择主帖，解包可见性结果并读取 legacy.entities
       },
     },
   })
-  const html = documentHTML({ posts: [...posts.values()] }, new Map())
-  assert.match(html, /主帖.*original\.jpg/s)
-  assert.doesNotMatch(html, /推荐部分|重复部分/)
+  const { svg } = svgCard({ posts: [...posts.values()] }, new Map())
+  assert.match(svg, /主帖.*original\.jpg/s)
+  assert.doesNotMatch(svg, /推荐部分|重复部分/)
 })
 test("主帖和引用帖都读取长文，过滤图片占位符并保留有效说明与正文", async () => {
   function note(id: string, text: string, alt: string) {
@@ -188,11 +187,10 @@ test("主帖和引用帖都读取长文，过滤图片占位符并保留有效�
   )
   const thread = { posts: [posts.get("20")!] }
   const media = new Map<string, string>()
-  for (const layout of [svgCard(thread, media).svg, documentHTML(thread, media)]) {
-    assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾.*落日余晖/s)
-    assert.equal(layout.match(/配图/g)?.length, 1)
-    assert.doesNotMatch(layout, /摘要截断|帖子详情/)
-  }
+  const layout = svgCard(thread, media).svg
+  assert.match(layout, /正文提到配图技巧。主帖结尾.*引用帖结尾.*落日余晖/s)
+  assert.equal(layout.match(/配图/g)?.length, 1)
+  assert.doesNotMatch(layout, /摘要截断|帖子详情/)
 })
 test("中英文换行避开行首标点及短单词内部，过长单词可拆分", () => {
   const text = "甲乙丙丁，甲乙丙丁、甲乙（示例）Claude测试"
@@ -211,12 +209,12 @@ test("长文和引用不截断，链条只收父帖，图片保留顺序及替�
     thread.posts.map((p) => p.id),
     ["10", "20"],
   )
-  const html = documentHTML(thread, new Map())
-  assert.match(html, /第 46 段/)
-  assert.match(html, /记得保留天空/)
-  assert.doesNotMatch(html, /无关评论|截断文本/)
-  assert.ok(html.indexOf("落日橙") > 0 && html.indexOf("落日橙") < html.indexOf("暮色蓝"))
-  assert.match(html, /128493/)
+  const { svg } = svgCard(thread, new Map())
+  assert.match(svg, /第 46 段/)
+  assert.match(svg, /记得保留天空/)
+  assert.doesNotMatch(svg, /无关评论|截断文本/)
+  assert.ok(svg.indexOf("落日橙") > 0 && svg.indexOf("落日橙") < svg.indexOf("暮色蓝"))
+  assert.match(svg, /128493/)
 })
 test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用图片都带细边框", () => {
   const media = new Map<string, string>()
@@ -241,19 +239,14 @@ test("深色卡片内嵌原帖，使用图标显示互动数，主图和引用�
     quoted_status_result: { result: illustrated("19", "原帖内容") },
   }
   const thread = { posts: [indexPosts(response(focal)).get("21")!] }
-  const html = documentHTML(thread, media)
   const { svg } = svgCard(thread, media)
-  assert.match(html, /<blockquote><article>.*原帖内容.*<\/article><\/blockquote>/s)
-  assert.equal(html.match(/class="photo"/g)?.length, 2)
-  assert.match(html, /border:1px solid/)
+  assert.equal(svg.match(/<image /g)?.length, 2)
   assert.equal(svg.match(/<rect [^>]*stroke-width="1"/g)?.length, 2)
   assert.ok(svg.indexOf(theme.inset) > svg.indexOf("主帖内容"))
-  for (const source of [html, svg]) {
-    assert.match(source, /主帖内容.*原帖内容.*7\.6k.*status\/19.*status\/21/s)
-    assert.doesNotMatch(source, /引用|分享帖|配图|帖子详情/)
-    for (const color of [theme.canvas, theme.panel, theme.inset, theme.like])
-      assert.ok(source.includes(color))
-  }
+  assert.match(svg, /主帖内容.*原帖内容.*7\.6k.*status\/19.*status\/21/s)
+  assert.doesNotMatch(svg, /引用|分享帖|配图|帖子详情/)
+  for (const color of [theme.canvas, theme.panel, theme.inset, theme.like])
+    assert.ok(svg.includes(color))
 })
 test("引用不可用时只保留原帖地址，不加引用提示", () => {
   const post = tweet("24", "可见内容")
@@ -272,23 +265,22 @@ test("整条回复链生成一张长图，保留正文末段、引用和底部�
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
   const { svg, height } = svgCard(thread, new Map())
   assert.ok(height > 3400)
-  for (const layout of [svg, documentHTML(thread, new Map())]) {
-    assert.match(
-      layout,
-      /十二月的湖边.*落日橙.*暮色蓝.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s,
-    )
-    assert.doesNotMatch(layout, /id="page"|1 \/ \d/)
-  }
+  assert.match(
+    svg,
+    /十二月的湖边.*落日橙.*暮色蓝.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s,
+  )
+  assert.doesNotMatch(svg, /id="page"|1 \/ \d/)
   const image = await card(thread, new Map(), signal)
   const bytes = Buffer.from(image.split(",")[1]!, "base64")
   const size = imageSize(bytes)
+  assert.equal(size.type, "png")
   assert.ok(size.height > 4 * size.width)
   assert.ok(bytes.length <= mediaLimit)
 })
-test("过长或超出附件限制时等比缩小重试，取消时停止", async () => {
+test("过长或超出附件限制时等比缩小重试，取消时停止", () => {
   const widths: number[] = []
   const small = "data:image/png;base64,AA=="
-  const result = await fitCard(50000, 900, signal, (width) => {
+  const result = fitCard(50000, 900, signal, (width) => {
     widths.push(width)
     return widths.length === 1
       ? "data:image/png;base64," + "A".repeat(Math.ceil(mediaLimit / 3) * 4)
@@ -297,10 +289,9 @@ test("过长或超出附件限制时等比缩小重试，取消时停止", async
   assert.equal(result, small)
   assert.equal(widths.length, 2)
   assert.ok(widths[0]! < 900 && widths[1]! < widths[0]!)
-  await assert.rejects(
-    fitCard(1000, 900, AbortSignal.abort(), () => assert.fail()),
-    { name: "AbortError" },
-  )
+  assert.throws(() => fitCard(1000, 900, AbortSignal.abort(), () => assert.fail()), {
+    name: "AbortError",
+  })
 })
 test("补查缺失上文，限制深度、断链与循环", async () => {
   const calls: string[] = []
@@ -368,10 +359,10 @@ test("Article 内容块、内联媒体、URL、投票和转义", () => {
       },
     },
   }
-  const html = documentHTML({ posts: [...indexPosts(response(post)).values()] }, new Map())
-  assert.match(html, /&lt;script&gt;bad&lt;\/script&gt; https:\/\/example.org\/info/)
-  assert.match(html, /文章标题.*开头.*test\.jpg.*末尾.*喜欢 · 98 票/s)
-  assert.doesNotMatch(html, /<script>/)
+  const { svg } = svgCard({ posts: [...indexPosts(response(post)).values()] }, new Map())
+  assert.match(svg, /&lt;script&gt;bad&lt;\/script&gt; https:\/\/example.org\/info/)
+  assert.match(svg, /文章标题.*开头.*test\.jpg.*末尾.*喜欢 · 98 票/s)
+  assert.doesNotMatch(svg, /<script>/)
   assert.equal(
     indexPosts(
       response({ ...t, core: { user_results: { result: { legacy: { protected: true } } } } }),
@@ -401,7 +392,7 @@ test("媒体走无凭据请求、去重、禁止跨域且失败保留文字", as
     "https://pbs.twimg.com/media/b.png?name=orig",
   ])
   assert.equal(map.size, 1)
-  assert.match(documentHTML(thread, map), /未能加载 https:\/\/pbs.twimg.com\/media\/b\.png/)
+  assert.match(svgCard(thread, map).svg, /未能加载 https:\/\/pbs.twimg.com\/media\/b\.png/)
 })
 test("作用域取消时终止外部请求，排队任务不再发送", async () => {
   const controller = new AbortController()

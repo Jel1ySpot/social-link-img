@@ -1,10 +1,10 @@
 # 分享链接卡片
 
-Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 或 JPEG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
+Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
 
 ## 启用
 
-1. Pi Bot 的完整版 NanoJS 可直接使用内置 WebAssembly 渲染器和中文字体生成 PNG。若检测到系统 Chromium 或设置了 `SOCIAL_LINK_CHROMIUM`，优先使用 Chromium 生成 JPEG。此模式需要可用的沙箱和系统字体，建议安装 Noto Sans CJK 和 Noto Color Emoji。
+1. 使用支持 WebAssembly 的完整版 NanoJS。插件通过 resvg-wasm 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
 2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.js` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
 3. 在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
 4. 在已接入支持图片发送的 Bot 会话中发送 `https://x.com/用户名/status/帖子ID`。也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
@@ -28,7 +28,7 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 - TweetDetail 使用 `Accept: */*`、`Accept-Language: zh-CN,zh;q=0.9,zh-TW;q=0.8`、`Content-Type: application/json`、`Cache-Control: no-cache`、`Pragma: no-cache` 和 `Priority: u=1, i`。`Referer` 保留原分享链接的参数和相册路径，补查上文时使用 `https://x.com/i/status/帖子ID`。另带三个会话请求头以及 `X-Twitter-Active-User`、`X-Twitter-Auth-Type` 和 `X-Twitter-Client-Language`。
 - 主帖和上文的 TweetDetail 请求显式使用 Windows Chrome 159 的 `User-Agent`。在同一代理、会话和分享链接下，宿主默认 UA 曾返回空的 HTTP 404，浏览器 UA 返回了帖子数据。图片请求仍不附加这些请求头。
 - 优先读取时间线中对应的 `tweet-帖子ID` 条目。扩展媒体列表为空时读取 `legacy.entities.media`，配图使用 `name=orig` 请求原图。
-- 宿主 `ctx.fetch` 负责访问 X，沿用实例代理与取消信号。只对 `https://x.com/i/api/graphql/…/TweetDetail` 附加请求头。头像与图片只从 `https://pbs.twimg.com` 下载，不带会话，不跟随重定向。临时 Chromium 只处理已转义文本和内联图片，结束后清理独立目录。
+- 宿主 `ctx.fetch` 负责访问 X，沿用实例代理与取消信号。只对 `https://x.com/i/api/graphql/…/TweetDetail` 附加请求头。头像与图片只从 `https://pbs.twimg.com` 下载，不带会话，不跟随重定向。
 - 按父帖 ID 向上查找并补查缺失的帖子，从最早的上文排到分享帖。默认含分享帖最多 12 帖，可调到 40，设为 1 时只显示当前帖。不会混入兄弟评论或推荐。缺失上文保留链接，嵌套引用最多展开 3 层。
 - 每条不同的帖子链接只发送一张长图，按顺序排入上文、正文、配图、引用、互动数据和原帖地址。采用黑底、深灰圆角卡片和方形圆角头像。图片带 1px 细边框，回复链按时间逐条排列，引用原帖以小卡片嵌入正文下方，不额外显示“引用”或“分享帖”标签。保留作者、时间、回复对象、文章内容块、链接、投票、社区附注和有实际内容的图片说明，省略“配图”等占位文字。视频和 GIF 以静态预览展示，动态内容请查看原帖。仅能呈现接口实际返回的内容，不复刻所有富文本样式。
 - 长图按内容自适应高度。若长边超过 32000 像素、总像素超过 1600 万或成图超过宿主的 8 MiB 限制，会等比缩小整张图。超长内容的文字可能变小。
@@ -48,7 +48,7 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 ## 内置渲染器
 
-内置模式按原顺序纵向排图，支持 JPEG、PNG 及 GIF 静态预览。超过 2000 万像素或不支持的配图显示链接和替代文字。部分特殊字符和 emoji 可能缺字。
+卡片按原顺序纵向排图，支持 JPEG、PNG 及 GIF 静态预览。超过 2000 万像素或不支持的配图显示链接和替代文字。部分特殊字符和 emoji 可能缺字。
 
 - [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 使用 SIL OFL 1.1，随包提供 `assets/OFL.txt`。使用 fontTools 4.61.1 将可变字体固定为 `wght=450`，以 `gzip -9n` 压缩。
 - [resvg-wasm 2.6.2 源码](https://github.com/yisibl/resvg-js/tree/v2.6.2) 使用 MPL 2.0，随包提供 `assets/MPL.txt`。渲染器来自对应 npm 包的 `index_bg.wasm`，以 `gzip -9n` 压缩，未修改模块。
