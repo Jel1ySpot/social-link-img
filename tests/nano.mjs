@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import { spawn } from "node:child_process"
+import { createHash, randomUUID } from "node:crypto"
+import { once } from "node:events"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { createServer } from "node:net"
+import { join, resolve } from "node:path"
+import { tmpdir } from "node:os"
+import { build } from "vite"
+import { httpClient } from "../../pi-bot/src/remote.ts"
+
+const server = createServer().listen(0, "127.0.0.1")
+await once(server, "listening")
+const { port } = server.address()
+await new Promise((resolve) => server.close(resolve))
+const key = randomUUID()
+const client = httpClient("http://127.0.0.1:" + port + "/api/", key)
+const root = await mkdtemp(join(tmpdir(), "social-card-test-"))
+const child = spawn(
+  resolve("../pi-bot/dist-nano/pi-bot"),
+  ["--port", String(port), "--data_path", root],
+  {
+    cwd: root,
+    env: { ...process.env, PI_BOT_KEY: key, NANOJS_EXTRACT_DIR: join(root, "cache") },
+    stdio: ["ignore", "pipe", "inherit"],
+  },
+)
+const exit = once(child, "close")
+const timer = setTimeout(() => child.kill("SIGKILL"), 45000)
+try {
+  await Promise.race([
+    once(child.stdout, "data"),
+    exit.then(() => {
+      throw Error("宿主已退出")
+    }),
+  ])
+  const manifest = JSON.parse(await readFile("dist/manifest.json", "utf8"))
+  const { id } = manifest
+  const { token } = await client.plugins.develop(id)
+  async function install(js) {
+    const files = { "plugin.js": js }
+    manifest.files = { "plugin.js": createHash("sha256").update(js).digest("hex") }
+    assert.ok((await client.plugins.push(token, { manifest, files })).running)
+  }
+  await install(await readFile("dist/plugin.js"))
+  const { revision } = await client.settings.get(id)
+  await client.settings.update(
+    id,
+    {
+      cookie: "auth_token=session-test; ct0=ct0-test",
+      auth: "Bearer auth-test",
+      xcsrf: "csrf-test",
+    },
+    revision,
+  )
+  assert.doesNotMatch(
+    JSON.stringify(await client.settings.get(id)),
+    /session-test|auth-test|csrf-test|ct0-test/,
+  )
+  const result = await build({
+    configFile: false,
+    logLevel: "warn",
+    build: {
+      write: false,
+      lib: { entry: "tests/adapter.mjs", formats: ["es"] },
+      rolldownOptions: { external: /^node:/ },
+    },
+  })
+  await install(Buffer.from((Array.isArray(result) ? result[0] : result).output[0].code))
+  assert.deepEqual(await client.call(id, "send", "hello"), [])
+  const pages = await client.call(id, "send", "https://x.com/river/status/20?s=20")
+  assert.ok(pages.length >= 2, JSON.stringify(pages))
+  for (const [i, [quote, thread, name, src]] of pages.entries()) {
+    assert.equal(quote, "msg")
+    assert.equal(thread, "thread")
+    assert.equal(name, "x-20-" + (i + 1) + ".jpg")
+    assert.match(src, /^data:image\/jpeg;base64,\/9j/)
+  }
+  await client.plugins.reload(id)
+  await client.plugins.disable(id)
+  console.log("NanoJS 通过，模拟会话返回", pages.length, "张图片")
+} finally {
+  child.kill()
+  await exit
+  clearTimeout(timer)
+  await rm(root, { recursive: true, force: true })
+}

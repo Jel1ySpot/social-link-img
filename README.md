@@ -1,0 +1,38 @@
+# 分享链接卡片
+
+Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 JPEG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
+
+## 启用
+
+1. 在运行 Pi Bot 的 Linux 或 WSL 环境准备 Chromium 和中文字体，建议安装 Noto Sans CJK 和 Noto Color Emoji。用可开启 Chromium 沙箱的普通用户运行。默认执行 PATH 上的 `chromium`，也可在启动宿主前设置 `SOCIAL_LINK_CHROMIUM` 指向 Chromium 或 chrome-headless-shell 可执行文件。
+2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json` 和 `plugin.js`。运行时无需 Node.js 和 npm 依赖。
+3. 在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
+4. 在已接入支持图片发送的 Bot 会话中发送 `https://x.com/用户名/status/帖子ID`。也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
+
+| 密钥字段 | 填写内容 |
+| --- | --- |
+| Cookie | 同一条 TweetDetail 请求的 Cookie，含 `auth_token`，通常也含 `ct0` |
+| Authorization | 同一请求的 Authorization，可保留 `Bearer ` 前缀 |
+| X-CSRF-Token | 同一请求的 `x-csrf-token`，手填值优先，留空取 Cookie 的 `ct0` |
+
+这些设置由宿主脱敏展示，数据目录中的数据库会保存明文。请保护数据目录并限制 Bot 的使用范围。所有能触发插件的会话都会使用这组凭据。插件跳过标记为受保护账号的帖子，但无法判断每个接收者在 X 上的权限。会话过期时一起更新三个字段。
+
+## 请求与显示
+
+- `src/query.ts` 保留指定的 `aUKBHJiWfuwX9tKsR-UKhg/TweetDetail` 参数模板，三个 JSON 参数分别编码。只允许更改操作 ID，不接受自定义地址。X 网页接口可能变更，如返回 404 请检查链接与查询 ID。401 或 403 时检查同一会话的三个字段和访问权限，429 时等待限流结束。
+- 宿主 `ctx.fetch` 负责访问 X，沿用实例代理与取消信号。只对 `https://x.com/i/api/graphql/…/TweetDetail` 附加请求头。头像与图片只从 `https://pbs.twimg.com` 下载，不带会话，不跟随重定向。临时 Chromium 只处理已转义文本和内联图片，结束后清理独立目录。
+- 按父帖 ID 向上查找并补查缺失的帖子，从最早的上文排到分享帖。默认含分享帖最多 12 帖，可调到 40，设为 1 时只显示当前帖。不会混入兄弟评论或推荐。缺失上文保留链接，嵌套引用最多展开 3 层。
+- 展示作者、时间、回复对象、原帖地址、各项互动数据、可用的长文和文章内容块、链接、投票、社区附注、媒体替代文字。长文按实际行高分页，图片等比排列。每页单独发送。视频和 GIF 以静态预览展示，动态内容请查看原帖。仅能呈现接口实际返回的内容，不复刻所有富文本样式。
+- 单次接口响应上限 12 MiB，单图 8 MiB，每条链下载图片合计 32 MiB。未加载的配图标出地址。单链接处理时限 90 秒，同时受宿主事件时限约束。插件重载或停用会取消请求和渲染。
+
+## WSL 开发验证
+
+```bash
+npm ci
+npm test
+npm run build
+npm run preview
+npm run test:nano
+```
+
+`preview` 使用合成数据和两张纯色图片，在 `.test/` 生成分页示例。`test:nano` 需要相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查设置脱敏、会话头、图片回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。
