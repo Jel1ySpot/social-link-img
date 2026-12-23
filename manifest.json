@@ -3,42 +3,40 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
-      "secret": true,
-      "description": "粘贴 x.com 的 Cookie 请求头值，包含 auth_token。仅在可信会话启用，使用该账号的访问权限。"
+      "type": "text",
+      "description": "粘贴包含 auth_token 的 Cookie。三个请求头均以明文显示，能读取插件配置的客户端也能看到完整值。"
     },
     "auth": {
       "label": "Authorization",
-      "secret": true,
+      "type": "text",
       "description": "同一 TweetDetail 请求的 Authorization 值，可含 Bearer 前缀。"
     },
     "xcsrf": {
       "label": "X-CSRF-Token",
-      "secret": true,
+      "type": "text",
       "description": "同一请求的 x-csrf-token 值。留空时使用 Cookie 中的 ct0。"
     },
     "queryId": {
+      "type": "text",
       "label": "TweetDetail 查询 ID",
       "default": "aUKBHJiWfuwX9tKsR-UKhg",
       "description": "如 X 更新操作 ID，仅填写 /graphql/ 与 /TweetDetail 之间的部分。"
     },
     "depth": {
-      "type": "number",
+      "type": "text",
       "label": "回复链最多显示帖数",
-      "default": 12,
-      "min": 1,
-      "max": 40,
-      "description": "包括分享的帖子，设为 1 仅显示当前帖。"
+      "default": "12",
+      "description": "填写 1 至 40 的整数。包括分享的帖子，设为 1 仅显示当前帖。"
     },
     "maxLinks": {
-      "type": "number",
+      "type": "text",
       "label": "每条消息最多处理的链接数",
-      "default": 3,
-      "min": 1,
-      "max": 10
+      "default": "3",
+      "description": "填写 1 至 10 的整数。"
     }
   }
 }

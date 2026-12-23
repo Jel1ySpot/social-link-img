@@ -47,20 +47,28 @@ try {
   await install(await readFile("dist/plugin.js"))
   const probe = await client.call(id, "test-render", {})
   assert.ok(probe.ok && probe.pages === 1 && probe.bytes > 0)
-  const { revision } = await client.settings.get(id)
+  const { revision, schema } = await client.settings.get(id)
+  assert.equal(Object.keys(schema).length, 6)
+  assert.ok(Object.values(schema).every((field) => field.type === "text" && !field.secret))
   await client.settings.update(
     id,
     {
       cookie: "auth_token=session-test; ct0=ct0-test",
       auth: "Bearer auth-test",
       xcsrf: "csrf-test",
+      depth: "10",
+      maxLinks: "2",
     },
     revision,
   )
-  assert.doesNotMatch(
-    JSON.stringify(await client.settings.get(id)),
-    /session-test|auth-test|csrf-test|ct0-test/,
-  )
+  const saved = await client.settings.get(id)
+  assert.equal(saved.values.cookie, "auth_token=session-test; ct0=ct0-test")
+  assert.equal(saved.values.auth, "Bearer auth-test")
+  assert.equal(saved.values.xcsrf, "csrf-test")
+  assert.equal(saved.values.depth, "10")
+  assert.equal(saved.values.maxLinks, "2")
+  await assert.rejects(client.settings.update(id, { depth: "41" }, saved.revision))
+  assert.equal((await client.settings.get(id)).values.depth, "10")
   const result = await build({
     configFile: false,
     logLevel: "warn",
