@@ -1,16 +1,14 @@
 import { h, type Plugin, type Received } from "../pi-bot/sdk"
 import { conversation } from "./posts"
-import { CardError, detail, images } from "./x"
+import { CardError, detail, images, sharePattern } from "./x"
 import { cards } from "./render"
 
 function shares(message: Pick<Received, "segments" | "text">) {
   const text =
     message.segments?.map((s) => (s.type === "text" ? s.text : " ")).join("") ?? message.text
-  const re =
-    /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:([a-z0-9_]{1,15})\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])/gi
   const found = new Map<string, string>()
-  for (const [, handle, id] of text.matchAll(re)) {
-    if (id && !found.has(id)) found.set(id, handle ?? "i")
+  for (const [match, id] of text.matchAll(sharePattern)) {
+    if (id && !found.has(id)) found.set(id, match.replace(/[.:?]+$/, ""))
   }
   return found
 }
@@ -77,13 +75,13 @@ export default {
       if (!posts.length) return
       const signal = AbortSignal.any([ctx.signal, meta.signal])
       const job = pending.then(async () => {
-        for (const [id, handle] of posts) {
+        for (const [id, link] of posts) {
           if (signal.aborted) return
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
           try {
             const thread = await conversation(
               id,
-              (key) => detail(ctx.fetch, values, key, deadline, key === id ? handle : "i"),
+              (key) => detail(ctx.fetch, values, key, deadline, key === id ? link : undefined),
               depth,
               deadline,
             )

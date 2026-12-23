@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
 import plugin, { links } from "../src/index"
 import { documentHTML } from "../src/card"
 import { conversation, indexPosts } from "../src/posts"
@@ -40,7 +41,14 @@ test("中文标点、分享参数、多链接、相册和富消息去重，拒�
     ["8"],
   )
 })
-test("TweetDetail 三组 JSON 查询参数独立，Cookie 派生 CSRF 且用户无法改变域名", async () => {
+test("固定帖子 ID 生成的 URL 与 X下崽器 原始模板逐字节一致", () => {
+  const url = detailURL("2135270506551288241")
+  assert.equal(
+    createHash("sha256").update(url).digest("hex"),
+    "183b3dd06fe3fab8ab8cc4304d97f4e273ed34a661c181e2f91ff18d5c8725d4",
+  )
+})
+test("TweetDetail 与快捷指令一致，分隔符只编码一次，Cookie 派生 CSRF", async () => {
   const posts = await detail(
     async (input, init) => {
       const url = new URL(String(input))
@@ -48,24 +56,21 @@ test("TweetDetail 三组 JSON 查询参数独立，Cookie 派生 CSRF 且用户�
         url.origin + url.pathname,
         "https://x.com/i/api/graphql/aUKBHJiWfuwX9tKsR-UKhg/TweetDetail",
       )
-      assert.equal(JSON.parse(url.searchParams.get("variables")!).focalTweetId, "20")
-      assert.equal(
-        JSON.parse(url.searchParams.get("features")!).longform_notetweets_consumption_enabled,
-        true,
-      )
-      assert.equal(
-        JSON.parse(url.searchParams.get("fieldToggles")!).withArticleRichContentState,
-        true,
-      )
+      assert.deepEqual([...url.searchParams.keys()], ["variables"])
+      const [variables, features, toggles] = url.searchParams
+        .get("variables")!
+        .split(/&(?:features|fieldToggles)=/)
+      assert.equal(JSON.parse(variables!).focalTweetId, "20")
+      assert.equal(JSON.parse(features!).longform_notetweets_consumption_enabled, true)
+      assert.equal(JSON.parse(toggles!).withArticleRichContentState, true)
+      assert.equal(init?.method, "GET")
       const headers = new Headers(init?.headers)
+      assert.equal([...headers].length, 13)
       assert.equal(headers.get("cookie"), "auth_token=test-session; ct0=test-csrf; lang=en")
       assert.equal(headers.get("authorization"), "Bearer mock-auth")
       assert.equal(headers.get("x-csrf-token"), "test-csrf")
       assert.equal(headers.get("accept"), "*/*")
-      assert.equal(
-        headers.get("accept-language"),
-        "zh-CN,zh;q=0.9,zh-Hans;q=0.8,zh-TW;q=0.7,en;q=0.6",
-      )
+      assert.equal(headers.get("accept-language"), "zh-CN,zh;q=0.9,zh-TW;q=0.8")
       assert.equal(headers.get("cache-control"), "no-cache")
       assert.equal(headers.get("content-type"), "application/json")
       assert.equal(headers.get("pragma"), "no-cache")
@@ -90,29 +95,64 @@ test("TweetDetail 三组 JSON 查询参数独立，Cookie 派生 CSRF 且用户�
   assert.throws(() => session({ ...values, cookie: "auth_token=test" }))
   assert.throws(() => session({ ...values, cookie: values.cookie + "\r\nbad: xyz" }))
   await assert.rejects(
+    detail(async () => new Response(null, { status: 404 }), values, "1", signal),
+    /TweetDetail 返回 HTTP 404/,
+  )
+  await assert.rejects(
     detail(async () => new Response(null, { status: 429 }), values, "1", signal),
     /频繁/,
   )
 })
-test("Referer 仅来自合法账号和当前帖 ID", async () => {
-  for (const [author, expected] of [
-    ["spzblks", "spzblks"],
-    ["evil.org/?x=", "i"],
+test("Referer 保留分享参数和媒体路径，拒绝跨域、插入请求头或错配 ID", async () => {
+  const link = "https://x.com/spzblks/status/20/photo/2?a=ab_CD&s=46"
+  const fallback = "https://x.com/i/status/20"
+  for (const [raw, expected] of [
+    [link, link],
+    ["https://x.com.evil.org/i/status/20", fallback],
+    ["https://x.com/i/status/201", fallback],
+    [link + "\r\nBad: value", fallback],
   ] as const) {
     await detail(
       async (_, init) => {
-        assert.equal(
-          new Headers(init?.headers).get("referer"),
-          "https://x.com/" + expected + "/status/20",
-        )
+        assert.equal(new Headers(init?.headers).get("referer"), expected)
         return Response.json(example())
       },
       values,
       "20",
       signal,
-      author,
+      raw,
     )
   }
+})
+test("按 tweet-ID 选择主帖，解包可见性结果并读取 legacy.entities.media", () => {
+  const original = tweet("20", "主帖")
+  const media = [{ type: "photo", media_url_https: "https://pbs.twimg.com/media/original.jpg" }]
+  const wrapped = {
+    __typename: "TweetWithVisibilityResults",
+    tweet: {
+      ...original,
+      legacy: { ...original.legacy, extended_entities: { media: [] }, entities: { media } },
+    },
+  }
+  const entry = (entryId: string, result: unknown) => ({
+    entryId,
+    content: { itemContent: { tweet_results: { result } } },
+  })
+  const entries = [
+    entry("suggestion-1", tweet("20", "推荐部分")),
+    entry("tweet-20", wrapped),
+    entry("suggestion-2", tweet("20", "重复部分")),
+  ]
+  const posts = indexPosts({
+    data: {
+      threaded_conversation_with_injections_v2: {
+        instructions: [{ type: "TimelineAddEntries", entries }],
+      },
+    },
+  })
+  const html = documentHTML({ posts: [...posts.values()] }, new Map())
+  assert.match(html, /主帖.*original\.jpg/s)
+  assert.doesNotMatch(html, /推荐部分|重复部分/)
 })
 test("长文和引用不截断，链条只收父帖，图片保留顺序及替代文字", async () => {
   const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
@@ -221,8 +261,10 @@ test("媒体走无凭据请求、去重、禁止跨域且失败保留文字", as
     thread,
     signal,
   )
-  assert.equal(calls.length, 2)
-  assert.ok(calls.every((x) => x.startsWith("https://pbs.twimg.com/")))
+  assert.deepEqual(calls, [
+    "https://pbs.twimg.com/media/a.png?name=orig",
+    "https://pbs.twimg.com/media/b.png?name=orig",
+  ])
   assert.equal(map.size, 1)
   assert.match(documentHTML(thread, map), /未能加载 https:\/\/pbs.twimg.com\/media\/b\.png/)
 })

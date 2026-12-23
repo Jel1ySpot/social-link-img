@@ -1,6 +1,5 @@
 export const queryId = "aUKBHJiWfuwX9tKsR-UKhg"
 
-// TweetDetail expects three independent JSON query parameters.
 export function detailURL(id: string, operation = queryId) {
   if (!/^[1-9]\d{0,19}$/.test(id) || !/^[\w-]{8,64}$/.test(operation)) throw Error("无效的查询参数")
   const url = new URL(`https://x.com/i/api/graphql/${operation}/TweetDetail`)
@@ -64,7 +63,14 @@ export function detailURL(id: string, operation = queryId) {
     withGrokAnalyze: false,
     withDisallowedReplyControls: false,
   }
-  for (const [key, value] of Object.entries({ variables, features, fieldToggles }))
-    url.searchParams.set(key, JSON.stringify(value))
+  // X下崽器 的模板将两处分隔符也编码进 variables，整段只编码一次。
+  url.searchParams.set(
+    "variables",
+    JSON.stringify(variables) +
+      "&features=" +
+      JSON.stringify(features) +
+      "&fieldToggles=" +
+      JSON.stringify(fieldToggles),
+  )
   return url.href
 }

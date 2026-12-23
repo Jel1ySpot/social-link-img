@@ -51,28 +51,37 @@ async function readBytes(res: Response, max: number) {
   }
 }
 
+export const sharePattern =
+  /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])(?:\/(?:photo|video)\/\d+)?\/?(?:[?#][a-z0-9_~%&=+.:/?#-]*)?/gi
+
+function referer(id: string, link?: string) {
+  const match = link?.matchAll(sharePattern).next().value
+  if (!match || match[0] !== link || match[1] !== id) return "https://x.com/i/status/" + id
+  return /^https?:\/\//i.test(link) ? link : "https://" + link
+}
+
 export async function detail(
   fetch: typeof globalThis.fetch,
   values: Readonly<Values>,
   id: string,
   signal: AbortSignal,
-  handle = "i",
+  link?: string,
 ) {
   const headers = session(values)
   const url = detailURL(id, String(values.queryId || "").trim() || undefined)
-  const author = /^[a-z0-9_]{1,15}$/i.test(handle) ? handle : "i"
   const res = await fetch(url, {
+    method: "GET",
     redirect: "error",
     signal: AbortSignal.any([signal, AbortSignal.timeout(18000)]),
     headers: {
       ...headers,
       accept: "*/*",
-      "accept-language": "zh-CN,zh;q=0.9,zh-Hans;q=0.8,zh-TW;q=0.7,en;q=0.6",
+      "accept-language": "zh-CN,zh;q=0.9,zh-TW;q=0.8",
       "cache-control": "no-cache",
       "content-type": "application/json",
       pragma: "no-cache",
       priority: "u=1, i",
-      referer: "https://x.com/" + author + "/status/" + id,
+      referer: referer(id, link),
     },
   })
   if (!res.ok) {
@@ -80,7 +89,8 @@ export async function detail(
     if (res.status === 401 || res.status === 403)
       throw new CardError("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。")
     if (res.status === 429) throw new CardError("X 请求过于频繁，请稍后再试。")
-    if (res.status === 404) throw new CardError("X 未找到帖子或 TweetDetail 查询 ID 已变更。")
+    if (res.status === 404)
+      throw new CardError("X TweetDetail 返回 HTTP 404。请核对帖子链接、查询 ID 和会话。")
     throw new CardError("X 请求失败，HTTP " + res.status)
   }
   const data = JSON.parse((await readBytes(res, 12 * 1024 * 1024)).toString("utf8"))
@@ -110,7 +120,7 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
       try {
         const url = new URL(original)
         if (url.origin !== "https://pbs.twimg.com" || url.username || url.password) continue
-        if (url.pathname.startsWith("/media/")) url.searchParams.set("name", "large")
+        if (url.pathname.startsWith("/media/")) url.searchParams.set("name", "orig")
         const res = await fetch(url.href, {
           redirect: "error",
           signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),

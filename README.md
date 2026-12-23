@@ -24,8 +24,9 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 ## 请求与显示
 
-- `src/query.ts` 保留指定的 `aUKBHJiWfuwX9tKsR-UKhg/TweetDetail` 参数模板，三个 JSON 参数分别编码。只允许更改操作 ID，不接受自定义地址。X 网页接口可能变更，如返回 404 请检查链接与查询 ID。401 或 403 时检查同一会话的三个字段和访问权限，429 时等待限流结束。
-- TweetDetail 使用 `Accept: */*`、中文优先的 `Accept-Language`、`Content-Type: application/json`、`Cache-Control: no-cache`、`Pragma: no-cache` 和 `Priority: u=1, i`。按账号和帖子 ID 生成 `Referer`，移除分享参数和相册后缀，补查上文使用 `https://x.com/i/status/帖子ID`。会话请求同时带上三个已配置的请求头以及 `X-Twitter-Active-User`、`X-Twitter-Auth-Type` 和 `X-Twitter-Client-Language`。
+- `src/query.ts` 使用 [X下崽器](https://www.icloud.com/shortcuts/bf94842a6e5b4c6797d4900df968c022) 的 `aUKBHJiWfuwX9tKsR-UKhg/TweetDetail` 模板。把三个 JSON 串连同 `&features=` 和 `&fieldToggles=` 一起编码为 `variables` 的值。仅允许更改操作 ID。404 时检查链接与查询 ID，401 或 403 时检查同一会话的三个字段和访问权限，429 时等待限流结束。
+- TweetDetail 使用 `Accept: */*`、`Accept-Language: zh-CN,zh;q=0.9,zh-TW;q=0.8`、`Content-Type: application/json`、`Cache-Control: no-cache`、`Pragma: no-cache` 和 `Priority: u=1, i`。`Referer` 保留原分享链接的参数和相册路径，补查上文时使用 `https://x.com/i/status/帖子ID`。另带三个会话请求头以及 `X-Twitter-Active-User`、`X-Twitter-Auth-Type` 和 `X-Twitter-Client-Language`。
+- 优先读取时间线中对应的 `tweet-帖子ID` 条目。扩展媒体列表为空时读取 `legacy.entities.media`，配图使用 `name=orig` 请求原图。
 - 宿主 `ctx.fetch` 负责访问 X，沿用实例代理与取消信号。只对 `https://x.com/i/api/graphql/…/TweetDetail` 附加请求头。头像与图片只从 `https://pbs.twimg.com` 下载，不带会话，不跟随重定向。临时 Chromium 只处理已转义文本和内联图片，结束后清理独立目录。
 - 按父帖 ID 向上查找并补查缺失的帖子，从最早的上文排到分享帖。默认含分享帖最多 12 帖，可调到 40，设为 1 时只显示当前帖。不会混入兄弟评论或推荐。缺失上文保留链接，嵌套引用最多展开 3 层。
 - 展示作者、时间、回复对象、原帖地址、各项互动数据、可用的长文和文章内容块、链接、投票、社区附注、媒体替代文字。长文按实际行高分页，图片等比排列。每页单独发送。视频和 GIF 以静态预览展示，动态内容请查看原帖。仅能呈现接口实际返回的内容，不复刻所有富文本样式。

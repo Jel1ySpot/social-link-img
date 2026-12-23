@@ -138,7 +138,8 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
   const article = t.article?.article_results?.result
   const entities = note?.entity_set ?? l.entities
   let text = str(note?.text || l.full_text)
-  const media = list(l.extended_entities?.media ?? l.entities?.media)
+  const extended = list(l.extended_entities?.media)
+  const media = extended.length ? extended : list(l.entities?.media)
   const pictures: Picture[] = []
   for (const m of media) {
     const url = str(m.media_url_https)
@@ -205,15 +206,15 @@ export function indexPosts(body: XObject) {
   const data = body.data
   const timeline =
     data?.threaded_conversation_with_injections_v2 ?? data?.threaded_conversation_with_injections
-  function add(item?: XObject) {
+  function add(item?: XObject, entryId?: string) {
     if (item?.promotedMetadata) return
     const post = decode(item?.tweet_results?.result)
-    if (post) posts.set(post.id, post)
+    if (post && (entryId === "tweet-" + post.id || !posts.has(post.id))) posts.set(post.id, post)
   }
   for (const step of list(timeline?.instructions)) {
     for (const entry of [...list(step.entries), step.entry]) {
       const content = entry?.content
-      add(content?.itemContent)
+      add(content?.itemContent, step.type === "TimelineAddEntries" ? entry?.entryId : undefined)
       for (const child of list(content?.items)) add(child.item?.itemContent)
     }
     for (const child of list(step.moduleItems)) add(child.item?.itemContent)

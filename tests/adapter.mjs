@@ -27,7 +27,10 @@ export default {
           )
         }
         if (
-          init.headers.referer !== "https://x.com/river/status/20" ||
+          init.headers.referer !== "https://x.com/river/status/20?s=20" ||
+          init.headers["accept-language"] !== "zh-CN,zh;q=0.9,zh-TW;q=0.8" ||
+          !url.includes("%26features%3D") ||
+          !url.includes("%26fieldToggles%3D") ||
           init.headers.priority !== "u=1, i" ||
           init.headers["x-csrf-token"] !== "csrf-test" ||
           init.headers.authorization !== "Bearer auth-test" ||
