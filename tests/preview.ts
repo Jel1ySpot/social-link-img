@@ -1,6 +1,5 @@
 import { mkdir, writeFile } from "node:fs/promises"
-import { render } from "../src/browser"
-import { documentHTML } from "../src/card"
+import { cards } from "../src/render"
 import { indexPosts, conversation } from "../src/posts"
 import { example } from "./fixture"
 
@@ -18,8 +17,8 @@ const photos = new Map(
 )
 await mkdir(".test", { recursive: true })
 let page = 0
-for await (const url of render(documentHTML(thread, photos), signal)) {
+for await (const url of cards(thread, photos, signal)) {
   const data = Buffer.from(url.split(",")[1]!, "base64")
   console.log(++page, data.length)
-  await writeFile(".test/page" + page + ".jpg", data)
+  await writeFile(".test/page" + page + (url.startsWith("data:image/png") ? ".png" : ".jpg"), data)
 }

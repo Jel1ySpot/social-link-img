@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process"
+import { existsSync } from "node:fs"
 import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -28,8 +29,17 @@ async function* capture(html: string, profile: string, signal: AbortSignal) {
     "XDG_RUNTIME_DIR",
   ])
     if (process.env[key]) env[key] = process.env[key]
+  const browser =
+    process.env.SOCIAL_LINK_CHROMIUM ||
+    [
+      "/usr/bin/chromium",
+      "/usr/bin/chromium-browser",
+      "/usr/bin/google-chrome",
+      "/usr/bin/chrome-headless-shell",
+    ].find((path) => existsSync(path)) ||
+    "chromium"
   const child = spawn(
-    process.env.SOCIAL_LINK_CHROMIUM || "chromium",
+    browser,
     [
       "--headless",
       "--disable-gpu",
@@ -51,7 +61,10 @@ async function* capture(html: string, profile: string, signal: AbortSignal) {
     rejectCurrent(signal.reason)
     child.kill()
   }
-  child.on("error", failed)
+  child.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") rejectCurrent(new CardError("未找到 Chromium。"))
+    else failed()
+  })
   child.on("exit", failed)
   signal.addEventListener("abort", abort, { once: true })
   try {

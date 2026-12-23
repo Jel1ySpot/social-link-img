@@ -2,8 +2,8 @@
   "api": 1,
   "id": "social-link-img",
   "name": "分享链接卡片",
-  "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。需安装 Chromium。",
-  "version": "0.1.0",
+  "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
+  "version": "0.1.1",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",

@@ -201,6 +201,7 @@ test("作用域取消时终止外部请求，排队任务不再发送", async ()
   plugin.setup({
     values,
     signal: controller.signal,
+    action: () => {},
     on: (_: string, fn: typeof handler) => (handler = fn),
     dispose: (fn: typeof dispose) => (dispose = fn),
     fetch: (_: string, init: RequestInit) => {

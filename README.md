@@ -1,11 +1,11 @@
 # 分享链接卡片
 
-Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 JPEG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
+Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 或 JPEG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
 
 ## 启用
 
-1. 在运行 Pi Bot 的 Linux 或 WSL 环境准备 Chromium 和中文字体，建议安装 Noto Sans CJK 和 Noto Color Emoji。用可开启 Chromium 沙箱的普通用户运行。默认执行 PATH 上的 `chromium`，也可在启动宿主前设置 `SOCIAL_LINK_CHROMIUM` 指向 Chromium 或 chrome-headless-shell 可执行文件。
-2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json` 和 `plugin.js`。运行时无需 Node.js 和 npm 依赖。
+1. Pi Bot 的完整版 NanoJS 可直接使用内置 WebAssembly 渲染器和中文字体生成 PNG。若检测到系统 Chromium 或设置了 `SOCIAL_LINK_CHROMIUM`，优先使用 Chromium 生成 JPEG。此模式需要可用的沙箱和系统字体，建议安装 Noto Sans CJK 和 Noto Color Emoji。
+2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.js` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
 3. 在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
 4. 在已接入支持图片发送的 Bot 会话中发送 `https://x.com/用户名/status/帖子ID`。也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
 
@@ -25,7 +25,17 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 - 展示作者、时间、回复对象、原帖地址、各项互动数据、可用的长文和文章内容块、链接、投票、社区附注、媒体替代文字。长文按实际行高分页，图片等比排列。每页单独发送。视频和 GIF 以静态预览展示，动态内容请查看原帖。仅能呈现接口实际返回的内容，不复刻所有富文本样式。
 - 单次接口响应上限 12 MiB，单图 8 MiB，每条链下载图片合计 32 MiB。未加载的配图标出地址。单链接处理时限 90 秒，同时受宿主事件时限约束。插件重载或停用会取消请求和渲染。
 
+## 内置渲染器
+
+内置模式按原顺序纵向排图，支持 JPEG、PNG 及 GIF 静态预览。超过 2000 万像素或不支持的配图显示链接和替代文字。部分特殊字符和 emoji 可能缺字。
+
+- [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 使用 SIL OFL 1.1，随包提供 `assets/OFL.txt`。使用 fontTools 4.61.1 将可变字体固定为 `wght=450`，以 `gzip -9n` 压缩。
+- [resvg-wasm 2.6.2 源码](https://github.com/yisibl/resvg-js/tree/v2.6.2) 使用 MPL 2.0，随包提供 `assets/MPL.txt`。渲染器来自对应 npm 包的 `index_bg.wasm`，以 `gzip -9n` 压缩，未修改模块。
+- [image-size](https://github.com/image-size/image-size) 的 MIT 许可证见 `assets/image-size-LICENSE.txt`。
+
 ## WSL 开发验证
+
+部署后可通过 Client 调用 `client.call("social-link-img", "test-render", {})`。使用固定样例测试本机渲染，仅返回成功标志、页数和字节数，不访问 X 或发消息。
 
 ```bash
 npm ci

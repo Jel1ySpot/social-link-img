@@ -2,8 +2,8 @@
   "api": 1,
   "id": "social-link-img",
   "name": "分享链接卡片",
-  "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。需安装 Chromium。",
-  "version": "0.1.0",
+  "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
+  "version": "0.1.1",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -42,6 +42,11 @@
     }
   },
   "files": {
-    "plugin.js": "c0da82b0ef41c5fa56bdca77a9020d118c7dee57bc3869da3768372714993446"
+    "plugin.js": "70a0efa9fc0957a0cca224f427fa2e2a6a3b7081cc0d922d95a5ba661a57143b",
+    "assets/MPL.txt": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
+    "assets/NotoSansSC.ttf.gz": "4467a6457bda7bf2a50cd04fb4551e93c6c73dde4aec5457800619a89a316a83",
+    "assets/OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+    "assets/image-size-LICENSE.txt": "3109783dad7527b490aabc49c3cb148573c19b41b843e70cf9388a93f3d7fccd",
+    "assets/resvg.wasm.gz": "133ee42170152554a834e1079822cdeb2809b40f22c3740741d466173642bbb3"
   }
 }

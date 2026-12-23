@@ -39,10 +39,14 @@ try {
   const { token } = await client.plugins.develop(id)
   async function install(js) {
     const files = { "plugin.js": js }
-    manifest.files = { "plugin.js": createHash("sha256").update(js).digest("hex") }
+    for (const name of Object.keys(manifest.files))
+      if (name.startsWith("assets/")) files[name] = await readFile("dist/" + name)
+    manifest.files["plugin.js"] = createHash("sha256").update(js).digest("hex")
     assert.ok((await client.plugins.push(token, { manifest, files })).running)
   }
   await install(await readFile("dist/plugin.js"))
+  const probe = await client.call(id, "test-render", {})
+  assert.ok(probe.ok && probe.pages === 1 && probe.bytes > 0)
   const { revision } = await client.settings.get(id)
   await client.settings.update(
     id,
@@ -73,8 +77,9 @@ try {
   for (const [i, [quote, thread, name, src]] of pages.entries()) {
     assert.equal(quote, "msg")
     assert.equal(thread, "thread")
-    assert.equal(name, "x-20-" + (i + 1) + ".jpg")
-    assert.match(src, /^data:image\/jpeg;base64,\/9j/)
+    const ext = src.startsWith("data:image/png") ? "png" : "jpg"
+    assert.equal(name, "x-20-" + (i + 1) + "." + ext)
+    assert.match(src, /^data:image\/(jpeg;base64,\/9j|png;base64,iVBO)/)
   }
   await client.plugins.reload(id)
   await client.plugins.disable(id)
