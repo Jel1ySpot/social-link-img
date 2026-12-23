@@ -1,0 +1,25 @@
+{
+  "name": "social-link-img",
+  "version": "0.1.0",
+  "directories": {
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --import tsx --test tests/*.test.ts",
+    "dev": "node dev.mjs",
+    "check": "tsc --noEmit",
+    "build": "npm run check && vite build",
+    "test:nano": "npm run build && node --import tsx tests/nano.mjs",
+    "preview": "node --import tsx tests/preview.ts"
+  },
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "chokidar": "^6.0.1",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~7.1.2",
+    "vite": "^8.4.5"
+  }
+}
