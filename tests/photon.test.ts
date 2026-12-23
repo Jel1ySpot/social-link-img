@@ -93,6 +93,35 @@ test("直接绘制 CJK 字形、彩色表情和独立图标", () => {
   assert.ok(count(128, 168, (r, g, b) => r > 200 && g < 100 && b < 100) > 100)
 })
 
+test("中英文混排的昵称和正文中，尹字长横穿过两处重叠笔画时保持连续", () => {
+  const engine = photon()
+  engine.fonts(fontBuffers(new Set([0x5c39, 0x9165])).fontBuffers)
+  const draw: Draw[] = [true, false].map((bold, line) => ({
+    kind: "text",
+    text: "Rocky.尹酥",
+    x: 139,
+    y: 80.5 + line * 40,
+    size: 28,
+    color: "#f4f4f5",
+    center: false,
+    bold,
+  }))
+  const at = pixels(engine.encode(draw, 1080, 140, signal))
+  // Noto Sans SC at 42 px. Look for a continuous bright run across the
+  // middle horizontal stroke, allowing for subpixel baseline positioning.
+  for (const baseline of [121, 181]) {
+    let longest = 0
+    for (let y = baseline - 25; y < baseline - 17; y++) {
+      let run = 0
+      for (let x = 338; x < 383; x++) {
+        run = at(x, y)[0]! >= 210 ? run + 1 : 0
+        longest = Math.max(longest, run)
+      }
+    }
+    assert.ok(longest >= 34, `长横断裂，最长连续亮像素仅 ${longest} 个`)
+  }
+})
+
 test("尺寸和尾部标志正常但压缩内容损坏时拒绝出图", () => {
   const raw = Buffer.from(png(30, 40, 0xffffff).split(",")[1]!, "base64")
   raw[raw.indexOf("IDAT") + 4] = 0

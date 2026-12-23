@@ -292,7 +292,10 @@ pub fn label(mut x: f32, y: f32, size: f32, color: u32, bold: bool, center: bool
                         return;
                     }
                     let p = (j * dst.width as i32 + i) as usize * 4;
-                    let a = (amount * 255.) as u32;
+                    // Overlapping font contours can contribute more than one
+                    // winding. Both the glyph and its bold pass need bounded
+                    // coverage, or 255 - alpha wraps at stroke intersections.
+                    let a = (amount.clamp(0., 1.) * 255.).round() as u32;
                     blend(&mut dst.raw_pixels[p..p + 4], &rgb, a);
                     if bold && i + 1 < dst.width as i32 {
                         blend(&mut dst.raw_pixels[p + 4..p + 8], &rgb, a * 2 / 3)

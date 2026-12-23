@@ -3,7 +3,7 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.1.15",
+  "version": "0.1.16",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -51,7 +51,7 @@
     "assets/Twemoji-LICENSE.txt": "17705d7edf2da6785ac88050154742d9bce4a4d8d20339414200632c922ddd5b",
     "assets/Twemoji-parser-LICENSE.txt": "1a4a46fa0f0500773d384d7ba044c24d999cfb77db94425e05bcaaeaeca07cae",
     "assets/noto.json": "0ad192b0d1826948800e4cf02d92d85c02959a0ffc89df0c608e2eac3d45fe83",
-    "assets/photon.wasm.gz": "f545840e1d01d5f3f9071f4e3f67af6dfabe46cf91f7c9df9ab97df00918eec2",
+    "assets/photon.wasm.gz": "7f2c92be4971e41f6d4ccd22328f4fc3cccc41d521805565a92a64a538ca0db9",
     "assets/politics.txt": "15f26bbc011db19437ffa5caff76a00a18e42796bff773447d657520c27092a4",
     "assets/sprites.bin": "22882fd1df3d38918eed96d188950f9a56b35b1df44228f70026352f7b1d754f"
   }
