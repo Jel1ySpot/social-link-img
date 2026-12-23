@@ -1,4 +1,5 @@
 import type { Block, Post, Thread } from "./posts"
+import { caption, maskThread } from "./mask"
 
 import { theme, icon, footer } from "./style"
 
@@ -17,6 +18,8 @@ article+article{margin-top:20px}
 .brand{width:54px;height:54px;flex:none;margin-right:12px}
 .handle,.source,.reply,figcaption,.missing,.aside{color:${theme.muted}}
 .reply,.missing,.aside{font-size:18px;margin-bottom:12px}
+.reply{display:flex;align-items:center;gap:6px}
+.reply svg{width:18px;height:18px;flex:none}
 p{margin:0 0 12px;white-space:pre-wrap;min-height:1.42em}
 .title,.heading{font-size:30px;font-weight:600}
 .code{font-family:monospace}
@@ -50,16 +53,15 @@ const escape = (s: string) =>
 const badge =
   '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="#168cd8"/><path d="m5 10 3.5 3.5L15 6.5" stroke="white" stroke-width="2.2" fill="none"/></svg>'
 
-export function documentHTML(thread: Thread, images: Map<string, string>) {
+export function documentHTML(input: Thread, images: Map<string, string>) {
+  const thread = maskThread(input)
   function block(b: Block) {
     if ("text" in b) return `<p dir="auto" class="${b.style ?? ""}">${escape(b.text)}</p>`
     return b.pictures
       .map((p) => {
         const src = images.get(p.url)
-        const caption = [p.label ? p.label + " · 预览" : "", !src ? "未能加载 " + p.url : "", p.alt]
-          .filter(Boolean)
-          .join(" · ")
-        return `<figure>${src ? `<div class="photo"><img src="${src}"></div>` : ""}${caption ? `<figcaption dir="auto">${escape(caption)}</figcaption>` : ""}</figure>`
+        const description = caption(p, !!src)
+        return `<figure>${src ? `<div class="photo"><img src="${src}"></div>` : ""}${description ? `<figcaption dir="auto">${escape(description)}</figcaption>` : ""}</figure>`
       })
       .join("")
   }
@@ -74,7 +76,7 @@ export function documentHTML(thread: Thread, images: Map<string, string>) {
         <div class="handle">@${escape(p.handle)}</div></div>
         <svg class="brand" viewBox="0 0 24 24">${icon("x")}</svg>
       </div>
-      ${p.replyingTo ? `<div class="reply">↳ @${escape(p.replyingTo)}</div>` : ""}
+      ${p.replyingTo ? `<div class="reply"><svg viewBox="0 0 24 24">${icon("replyTo")}</svg>@${escape(p.replyingTo)}</div>` : ""}
       ${p.blocks.map(block).join("")}
       ${p.quote ? `<blockquote>${article(p.quote)}</blockquote>` : ""}
       ${metrics.length ? `<div class="metrics">${metrics.map(({ key, count }) => `<span class="${key === "喜欢" ? "like" : ""}"><svg viewBox="0 0 24 24">${icon(key)}</svg>${escape(count)}</span>`).join("")}</div>` : ""}

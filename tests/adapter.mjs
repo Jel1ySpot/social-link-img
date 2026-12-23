@@ -1,17 +1,40 @@
 import plugin from "../dist/plugin.js"
-import { example } from "./fixture"
+import { createHash } from "node:crypto"
+import { example, response, tweet } from "./fixture"
 
 export default {
   setup(ctx) {
     const out = []
+    let sample
     const receive = ctx.bot("fixture", (msg) => {
       const img = msg.segments?.[0]
-      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 27), msg.text])
+      const digest = img?.src && createHash("sha256").update(img.src).digest("hex")
+      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 27), msg.text, digest])
     })
     ctx.action("send", async (text) => {
       out.length = 0
       await receive({ id: "msg", channel: "room", thread: "thread", author: "test", text })
       return out
+    })
+    ctx.action("mask-test", async (masked) => {
+      const post = tweet("20", masked ? "前***后" : "前习近平后")
+      post.core.user_results.result.core = {
+        name: masked ? "姓名***" : "姓名習近平",
+        screen_name: masked ? "***_demo" : "XJP_demo",
+      }
+      sample = response(post)
+      out.length = 0
+      try {
+        await receive({
+          id: "mock",
+          channel: "room",
+          author: "test",
+          text: "https://x.com/river/status/20?s=20",
+        })
+        return out[0]?.[5] ?? ""
+      } finally {
+        sample = undefined
+      }
     })
     return plugin.setup({
       ...ctx,
@@ -38,7 +61,7 @@ export default {
           !init.headers.cookie.includes("session-test")
         )
           throw Error("wrong session headers")
-        return new Response(JSON.stringify(example()))
+        return new Response(JSON.stringify(sample ?? example()))
       },
     })
   },

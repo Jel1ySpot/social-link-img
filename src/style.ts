@@ -19,13 +19,14 @@ const paths = {
   收藏: "m12 2 3.05 6.55 7.1.94-5.21 4.93 1.29 7.08L12 18.03 5.77 21.5l1.29-7.08-5.21-4.93 7.1-.94Z",
   引用: "M10 6H3v8h4l-2 5 5-5ZM21 6h-7v8h4l-2 5 5-5Z",
   浏览: "M4 19V9m5 10V4m6 15v-6m5 6V7",
+  replyTo: "M4 3v8a4 4 0 0 0 4 4h12m-5-5 5 5-5 5",
 }
 
 export function icon(key: keyof typeof paths) {
   const paint =
     key === "x" || key === "喜欢"
       ? `fill="${key === "喜欢" ? theme.like : theme.text}" fill-rule="evenodd"`
-      : `fill="none" stroke="${key === "引用" || key === "浏览" ? theme.muted : theme.text}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"`
+      : `fill="none" stroke="${key === "引用" || key === "浏览" || key === "replyTo" ? theme.muted : theme.text}" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"`
   return `<path d="${paths[key]}" ${paint}/>`
 }
 

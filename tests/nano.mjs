@@ -89,6 +89,9 @@ try {
     assert.equal(name, "x-20." + ext)
     assert.match(src, /^data:image\/(jpeg;base64,\/9j|png;base64,iVBO)/)
   }
+  const masked = await client.call(id, "mask-test", false)
+  assert.match(masked, /^[0-9a-f]{64}$/)
+  assert.equal(masked, await client.call(id, "mask-test", true))
   await client.plugins.reload(id)
   await client.plugins.disable(id)
   console.log("NanoJS 通过，模拟会话返回", pages.length, "张图片")

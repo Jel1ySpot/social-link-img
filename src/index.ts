@@ -2,6 +2,7 @@ import { h, type Plugin, type Received } from "../pi-bot/sdk"
 import { conversation } from "./posts"
 import { CardError, detail, images, sharePattern } from "./x"
 import { card } from "./render"
+import { mask } from "./mask"
 
 function shares(message: Pick<Received, "segments" | "text">) {
   const text =
@@ -83,7 +84,8 @@ export default {
             const data = await card(thread, media, deadline)
             deadline.throwIfAborted()
             const ext = data.startsWith("data:image/png") ? "png" : "jpg"
-            await message.reply([h.image(data, `x-${id}.${ext}`)], { quote: true })
+            const fileId = mask(id).replaceAll("*", "_")
+            await message.reply([h.image(data, `x-${fileId}.${ext}`)], { quote: true })
           } catch (error) {
             if (signal.aborted) return
             const reason =

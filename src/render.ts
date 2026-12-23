@@ -1,6 +1,6 @@
-import { existsSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
+import { existsSync } from "node:fs"
+import { readAsset } from "./assets"
+import { caption, maskThread } from "./mask"
 import { gunzipSync } from "node:zlib"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
@@ -13,9 +13,7 @@ import type { Picture, Post, Thread } from "./posts"
 let ready: Promise<void> | undefined
 let font: Uint8Array
 function asset(name: string) {
-  const here = dirname(fileURLToPath(import.meta.url))
-  const root = existsSync(join(here, "assets")) ? here : join(here, "..")
-  return new Uint8Array(gunzipSync(readFileSync(join(root, "assets", name))))
+  return new Uint8Array(gunzipSync(readAsset(name)))
 }
 
 // Advance widths in hundredths of an em from the bundled Noto Sans SC instance.
@@ -80,7 +78,8 @@ function label(
 ) {
   return `<text x="${x}" y="${y}" font-size="${size}" fill="${color}" text-anchor="${anchor}" ${bold ? `stroke="${color}" stroke-width="0.65"` : ""} xml:space="preserve">${xml(text)}</text>`
 }
-export function svgCard(thread: Thread, media: Map<string, string>) {
+export function svgCard(input: Thread, media: Map<string, string>) {
+  const thread = maskThread(input)
   const { text: ink, muted } = theme
   let clipId = 0
 
@@ -132,12 +131,8 @@ export function svgCard(thread: Thread, media: Map<string, string>) {
           // Leave the URL and description visible for unsupported images.
         }
       }
-      const caption = [
-        picture.label ? picture.label + " · 预览" : "",
-        !drawn ? "未能加载 " + picture.url : "",
-        picture.alt,
-      ].filter(Boolean)
-      if (caption.length) paragraph(caption.join(" · "), 17, muted)
+      const description = caption(picture, drawn)
+      if (description) paragraph(description, 17, muted)
     }
 
     const headerY = y
@@ -163,7 +158,11 @@ export function svgCard(thread: Thread, media: Map<string, string>) {
       y += line
     }
     y = Math.max(y, headerY + side) + (quoted ? 12 : 18)
-    if (p.replyingTo) paragraph("↳ @" + p.replyingTo, 18, muted)
+    if (p.replyingTo) {
+      body += `<g transform="translate(${x} ${y + 3}) scale(0.75)">${icon("replyTo")}</g>`
+      body += label(x + 24, y + 18, "@" + p.replyingTo, 18, muted)
+      y += 38
+    }
     for (const block of p.blocks) {
       if ("pictures" in block) block.pictures.forEach(photo)
       else {

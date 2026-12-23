@@ -3,7 +3,7 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -40,11 +40,13 @@
     }
   },
   "files": {
-    "plugin.js": "0add517a4b845c09577d83ec802f6cbd2eaa27c882172a40bcd938630b788905",
+    "plugin.js": "64f1da2f7edf77f2570d19bee14a21406b579a2557ad1b8a48721e2fd9cd6c5d",
     "assets/MPL.txt": "fab3dd6bdab226f1c08630b1dd917e11fcb4ec5e1e020e2c16f83a0a13863e85",
     "assets/NotoSansSC.ttf.gz": "4467a6457bda7bf2a50cd04fb4551e93c6c73dde4aec5457800619a89a316a83",
     "assets/OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9",
+    "assets/Sensitive-lexicon-LICENSE.txt": "0ba4738a228fe09c4fa60a5c8cfb0ccacb436e72602ea43786d3f5ee4838c458",
     "assets/image-size-LICENSE.txt": "3109783dad7527b490aabc49c3cb148573c19b41b843e70cf9388a93f3d7fccd",
+    "assets/politics.txt": "15f26bbc011db19437ffa5caff76a00a18e42796bff773447d657520c27092a4",
     "assets/resvg.wasm.gz": "133ee42170152554a834e1079822cdeb2809b40f22c3740741d466173642bbb3"
   }
 }
