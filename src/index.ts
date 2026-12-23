@@ -3,6 +3,8 @@ import { conversation } from "./posts"
 import { CardError, detail, images, sharePattern } from "./x"
 import { card } from "./render"
 import { mask } from "./mask"
+import { fontManager } from "./fonts"
+import { mount } from "./font-ui"
 
 function shares(message: Pick<Received, "segments" | "text">) {
   const text =
@@ -28,7 +30,9 @@ function limit(value: unknown, fallback: number, maximum: number, label: string)
 }
 
 export default {
+  mount,
   setup(ctx) {
+    const fonts = fontManager(ctx)
     const { values } = ctx
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
@@ -46,13 +50,14 @@ export default {
                 name: "渲染自检",
                 verified: false,
                 date: "",
-                blocks: [{ text: "中文排版 · Pi Bot" }],
+                blocks: [{ text: "简繁體 · 日本語 · 한글 · Pi Bot 👩🏽‍💻 🇯🇵" }],
                 stats: [],
               },
             ],
           },
           new Map(),
           signal,
+          fonts,
         )
         const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
         if (data.readUInt32BE(0) !== 0x89504e47) throw new CardError("无效的卡片图片")
@@ -80,7 +85,7 @@ export default {
               deadline,
             )
             const media = await images(ctx.fetch, thread, deadline)
-            const data = await card(thread, media, deadline)
+            const data = await card(thread, media, deadline, fonts)
             deadline.throwIfAborted()
             const fileId = mask(id).replaceAll("*", "_")
             await message.reply([h.image(data, `x-${fileId}.png`)], { quote: true })

@@ -1,10 +1,22 @@
-import { existsSync, readFileSync } from "node:fs"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-
-const here = dirname(fileURLToPath(import.meta.url))
-const root = existsSync(join(here, "assets")) ? here : join(here, "..")
+// The same ESM is mounted in the browser. Resolve Node modules only on the host.
+export const host =
+  typeof window === "undefined"
+    ? {
+        fs: await import("node:fs"),
+        path: await import("node:path"),
+        url: await import("node:url"),
+        crypto: await import("node:crypto"),
+        zlib: await import("node:zlib"),
+      }
+    : undefined
 
 export function readAsset(name: string) {
-  return readFileSync(join(root, "assets", name))
+  const { fs, path, url } = host!
+  const here = path.dirname(url.fileURLToPath(import.meta.url))
+  const root = fs.existsSync(path.join(here, "assets")) ? here : path.join(here, "..")
+  return fs.readFileSync(path.join(root, "assets", name))
+}
+
+export function unpack(name: string) {
+  return new Uint8Array(host!.zlib.gunzipSync(readAsset(name)))
 }

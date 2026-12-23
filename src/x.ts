@@ -32,7 +32,7 @@ export function session(values: Readonly<Values>) {
   }
 }
 
-async function readBytes(res: Response, max: number) {
+export async function readBytes(res: Response, max: number) {
   const reader = res.body?.getReader()
   if (!reader) throw Error("无响应体")
   const chunks: Uint8Array[] = []

@@ -26,7 +26,7 @@ const child = spawn(
   },
 )
 const exit = once(child, "close")
-const timer = setTimeout(() => child.kill("SIGKILL"), 45000)
+const timer = setTimeout(() => child.kill("SIGKILL"), 90000)
 try {
   await Promise.race([
     once(child.stdout, "data"),
@@ -47,6 +47,22 @@ try {
   await install(await readFile("dist/plugin.js"))
   const probe = await client.call(id, "test-render", {})
   assert.ok(probe.ok && probe.pages === 1 && probe.bytes > 0)
+  const catalog = await client.call(id, "fonts")
+  assert.equal(catalog.primary, "")
+  assert.ok(catalog.fonts.some((f) => f.id === "notosansjp" && !f.installed))
+  await assert.rejects(client.call(id, "font-download", "https://example.org/font.ttf"))
+  if (process.env.TEST_NOTO_DOWNLOAD === "1") {
+    const family = "notosansthai"
+    await client.call(id, "font-download", family)
+    await client.call(id, "font-primary", family)
+    await client.plugins.reload(id)
+    const savedFonts = await client.call(id, "fonts")
+    assert.equal(savedFonts.primary, family)
+    assert.ok(savedFonts.fonts.some((f) => f.id === family && f.installed))
+    assert.ok((await client.call(id, "test-render", {})).ok)
+    await client.call(id, "font-primary", "")
+    console.log("NanoJS 字体下载、切换和重载通过")
+  }
   const { revision, schema } = await client.settings.get(id)
   assert.equal(Object.keys(schema).length, 6)
   assert.ok(Object.values(schema).every((field) => field.type === "text" && !field.secret))

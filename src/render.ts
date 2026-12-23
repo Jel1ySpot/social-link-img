@@ -1,6 +1,7 @@
-import { readAsset } from "./assets"
+import { unpack } from "./assets"
+import { characters, emoji, graphic } from "./emoji"
+import { fontBuffers, type fontManager } from "./fonts"
 import { caption, maskThread } from "./mask"
-import { gunzipSync } from "node:zlib"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
 import { theme, icon, footer } from "./style"
@@ -8,10 +9,6 @@ import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
 
 let ready: Promise<void> | undefined
-let font: Uint8Array
-function asset(name: string) {
-  return new Uint8Array(gunzipSync(readAsset(name)))
-}
 
 // Advance widths in hundredths of an em from the bundled Noto Sans SC instance.
 const widths = [
@@ -34,7 +31,7 @@ const latin = /[a-zA-Z0-9_]/
 export function wrap(text: string, width: number, size: number) {
   const lines: string[] = []
   for (const paragraph of text.replaceAll("\t", "    ").split(/\r?\n/)) {
-    const chars = Array.from(paragraph)
+    const chars = characters(paragraph)
     if (!chars.length) lines.push("")
     let start = 0
     while (start < chars.length) {
@@ -52,7 +49,7 @@ export function wrap(text: string, width: number, size: number) {
           !(latin.test(prev) && latin.test(char))
         )
           boundary = end
-        units += widths[char.codePointAt(0)! - 32] ?? 100
+        units += char.length > 1 ? 100 : (widths[char.codePointAt(0)! - 32] ?? 100)
         if (units * size > width * 97 && end > start) break
         end++
       }
@@ -64,7 +61,7 @@ export function wrap(text: string, width: number, size: number) {
   }
   return lines
 }
-function label(
+function textRun(
   x: number,
   y: number,
   text: string,
@@ -79,6 +76,51 @@ export function svgCard(input: Thread, media: Map<string, string>) {
   const thread = maskThread(input)
   const { text: ink, muted } = theme
   let clipId = 0
+  const points = new Set<number>()
+  const symbols = new Map<string, string>()
+  function label(
+    x: number,
+    y: number,
+    text: string,
+    size: number,
+    color: string,
+    anchor = "start",
+    bold = false,
+  ) {
+    const matches = emoji(text)
+    for (const c of text) if (c.codePointAt(0)! > 127) points.add(c.codePointAt(0)!)
+    if (!matches.length) return textRun(x, y, text, size, color, anchor, bold)
+    let cursor = anchor === "middle" ? x - size / 2 : x
+    let result = "",
+      start = 0
+    function append(str: string) {
+      if (!str) return
+      result += textRun(cursor, y, str, size, color, "start", bold)
+      for (const c of str) cursor += ((widths[c.codePointAt(0)! - 32] ?? 100) * size) / 100
+    }
+    for (const m of matches) {
+      append(text.slice(start, m.indices[0]))
+      const body = graphic(m.url)
+      if (body) {
+        const id = "emoji-" + m.url
+        if (!symbols.has(id)) symbols.set(id, '<g id="' + id + '">' + body + "</g>")
+        result +=
+          '<use xlink:href="#' +
+          id +
+          '" transform="translate(' +
+          cursor +
+          " " +
+          (y - size * 0.85) +
+          ") scale(" +
+          size / 36 +
+          ')"/>'
+        cursor += size
+      } else append(m.text)
+      start = m.indices[1]
+    }
+    append(text.slice(start))
+    return result
+  }
 
   function bitmap(data: string, x: number, y: number, w: number, h: number, avatar = false) {
     const id = "clip" + clipId++
@@ -137,7 +179,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     else
       body +=
         `<rect x="${x}" y="${y}" width="${side}" height="${side}" rx="12" fill="${theme.border}"/>` +
-        label(x + side / 2, y + side / 2 + 10, Array.from(name)[0]!, 30, ink, "middle")
+        label(x + side / 2, y + side / 2 + 10, characters(name)[0]!, 30, ink, "middle")
     body += `<g transform="translate(${x + width - mark - 12} ${y + (side - mark) / 2}) scale(${mark / 24})">${icon("x")}</g>`
     const authorX = x + side + 14,
       nameSize = quoted ? 21 : 28
@@ -243,21 +285,27 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     y = item.bottom + 20
   }
   const height = Math.ceil(y)
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}" font-family="Noto Sans SC">
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}">
+    <defs>${Array.from(symbols.values()).join("")}</defs>
     <rect width="720" height="${height}" fill="${theme.canvas}"/>${body}</svg>`
-  return { svg, height }
+  return { svg, height, points }
 }
 
-export async function card(thread: Thread, media: Map<string, string>, signal: AbortSignal) {
+export async function card(
+  thread: Thread,
+  media: Map<string, string>,
+  signal: AbortSignal,
+  manager?: ReturnType<typeof fontManager>,
+) {
   signal.throwIfAborted()
-  ready ??= initWasm(asset("resvg.wasm.gz"))
+  ready ??= initWasm(unpack("resvg.wasm.gz"))
   await ready
   signal.throwIfAborted()
-  font ??= asset("NotoSansSC.ttf.gz")
-  const { svg, height } = svgCard(thread, media)
+  const { svg, height, points } = svgCard(thread, media)
+  const font = fontBuffers(points, manager)
   return fitCard(height, 1080, signal, (width) => {
     const source = new Resvg(svg, {
-      font: { fontBuffers: [font], defaultFontFamily: "Noto Sans SC" },
+      font,
       fitTo: { mode: "width", value: width },
     })
     let png: Uint8Array

@@ -1,6 +1,6 @@
 # 分享链接卡片
 
-Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。只调用 X 的 TweetDetail 和图片域名，不接入第三方解析服务。
+Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。解析帖子只调用 X 的 TweetDetail 和图片域名，手动下载字体时另行访问 Google Fonts 官方仓库。
 
 ## 启用
 
@@ -46,11 +46,23 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 维护词表时，在 WSL 安装 ICU 的 `uconv` 工具后运行 `node scripts/lexicon.mjs`。脚本核对上游文件的 SHA-256 后生成词表和许可文件。升级上游版本时同步检查分类行号和校验值，再运行测试与构建。
 
+## 卡片字体
+
+默认离线使用 Noto Sans SC，并按需加载内置的日文、繁体和韩文补充字形。内置字符覆盖 SC、JP、TC、HK、KR 五套字体的合并字符表。同一汉字默认采用简体字形。昵称、头像首字、正文和嵌套引用均支持彩色 Twemoji，换行保留完整的旗帜、肤色和家庭组合。
+
+在「插件 → 分享链接卡片 → 设置 → 卡片字体」选择字族后点「下载选中字体」。下载完成即可在「主字体」中切换地区字形，选择后立即保存。切回 Noto Sans SC 即恢复默认。已下载字体中能补充内置字符表的字族按需加载，每张图的可选补字文件合计最多 24 MiB。部分复杂文字的换行宽度可能不准确。
+
+目录包含 [Google Fonts 固定版本](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl) 的 174 个可选 Noto Sans 字族，每个字族取常规体或可变字体。全部下载约 89.2 MiB。批量下载时保持设置页打开。停止或关闭后，当前文件可能继续下载，再次操作会跳过已安装字体。
+
+宿主通过 `ctx.fetch` 下载固定目录中的字体，不附带 X 凭据。文件经过大小和 SHA-256 校验后写入 `storage/social-link-img/fonts/`。渲染卡片不会联网查找字体。下载失败时仍能使用内置字体。
+
 ## 内置渲染器
 
-卡片按原顺序纵向排图，支持 JPEG、PNG 及 GIF 静态预览。超过 2000 万像素或不支持的配图显示链接和替代文字。部分特殊字符和 emoji 可能缺字。
+卡片按原顺序纵向排图，支持 JPEG、PNG 及 GIF 静态预览。超过 2000 万像素或不支持的配图显示链接和替代文字。字库及 Twemoji 未覆盖的字符可能缺字。
 
 - [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 使用 SIL OFL 1.1，随包提供 `assets/OFL.txt`。使用 fontTools 4.61.1 将可变字体固定为 `wght=450`，以 `gzip -9n` 压缩。
+- 其余内置 CJK 字形使用同一份 OFL 许可。用 fontTools 4.61.1 执行 `python3 scripts/noto.py`，从固定版本生成补充字形和下载索引。
+- [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) 图形由 Twitter, Inc. 和其他贡献者制作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。内置 4,009 个 SVG 图形，去掉外层标签、隔离裁剪 ID，并将单个非方形图形居中。解析器为 MIT 许可。许可见 `assets/Twemoji-LICENSE.txt` 和 `assets/Twemoji-parser-LICENSE.txt`。重新生成时将[源码归档](https://codeload.github.com/jdecked/twemoji/tar.gz/refs/tags/v17.0.3) 保存到 `.test/twemoji.tgz` 后运行 `python3 scripts/twemoji.py`。
 - [resvg-wasm 2.6.2 源码](https://github.com/yisibl/resvg-js/tree/v2.6.2) 使用 MPL 2.0，随包提供 `assets/MPL.txt`。渲染器来自对应 npm 包的 `index_bg.wasm`，以 `gzip -9n` 压缩，未修改模块。
 - [image-size](https://github.com/image-size/image-size) 的 MIT 许可证见 `assets/image-size-LICENSE.txt`。
 
@@ -64,6 +76,8 @@ npm test
 npm run build
 npm run preview
 npm run test:nano
+# 可选的联网验证，在临时宿主中下载 Noto Sans Thai 并检查重载
+TEST_NOTO_DOWNLOAD=1 npm run test:nano
 ```
 
 `preview` 使用合成数据和两张纯色图片，在 `.test/` 生成单张长图示例。`test:nano` 需要相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查明文回显、数量校验、会话头、单图回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。

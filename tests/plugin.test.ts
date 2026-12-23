@@ -400,6 +400,9 @@ test("作用域取消时终止外部请求，排队任务不再发送", async ()
   let count = 0
   const started = Promise.withResolvers<void>()
   plugin.setup({
+    dataPath: ".test",
+    get: () => undefined,
+    ui: () => {},
     values,
     signal: controller.signal,
     action: () => {},
