@@ -81,12 +81,12 @@ try {
   await install(Buffer.from((Array.isArray(result) ? result[0] : result).output[0].code))
   assert.deepEqual(await client.call(id, "send", "hello"), [])
   const pages = await client.call(id, "send", "https://x.com/river/status/20?s=20")
-  assert.ok(pages.length >= 2, JSON.stringify(pages))
-  for (const [i, [quote, thread, name, src]] of pages.entries()) {
+  assert.equal(pages.length, 1, JSON.stringify(pages))
+  for (const [quote, thread, name, src] of pages) {
     assert.equal(quote, "msg")
     assert.equal(thread, "thread")
     const ext = src.startsWith("data:image/png") ? "png" : "jpg"
-    assert.equal(name, "x-20-" + (i + 1) + "." + ext)
+    assert.equal(name, "x-20." + ext)
     assert.match(src, /^data:image\/(jpeg;base64,\/9j|png;base64,iVBO)/)
   }
   await client.plugins.reload(id)

@@ -5,8 +5,9 @@ import { gunzipSync as a } from "node:zlib";
 import { spawn as o } from "node:child_process";
 import { mkdtemp as s, rm as c } from "node:fs/promises";
 import { tmpdir as l } from "node:os";
-var u = (e) => e.type === "image" || e.type === "audio" || e.type === "video" || e.type === "file";
-function d(e) {
+// pi-bot/segments.ts
+var u = 8388608, d = (e) => e.type === "image" || e.type === "audio" || e.type === "video" || e.type === "file";
+function f(e) {
 	switch (e.type) {
 		case "custom": return "[" + (e.name || e.kind) + (e.data.title ? " · " + e.data.title.slice(0, 60) : "") + "]";
 		case "text": return e.text;
@@ -18,13 +19,13 @@ function d(e) {
 		case "video": return "[视频]";
 	}
 }
-function f(e, t, n = !1) {
+function p(e, t, n = !1) {
 	if (e !== void 0 || n) {
 		if (typeof e != "string" || !e || e.length > t || /[\0-\x1f\x7f]/.test(e)) throw Error("消息段属性无效");
 		return e;
 	}
 }
-function p(e, t) {
+function m(e, t) {
 	if (typeof e != "string") throw Error("缺少媒体数据");
 	if (e.startsWith("https://") && e.length <= 8192) {
 		let t = new URL(e);
@@ -36,7 +37,7 @@ function p(e, t) {
 	}
 	throw Error("媒体必须使用 HTTPS 或有效的 Base64 Data URL");
 }
-function m(e) {
+function h(e) {
 	if (!e || typeof e != "object" || Array.isArray(e) || Object.keys(e).length > 32) throw Error("消息段属性无效");
 	let t = {};
 	for (let [n, r] of Object.entries(e)) {
@@ -45,7 +46,7 @@ function m(e) {
 	}
 	return t;
 }
-function h(e) {
+function g(e) {
 	if (!Array.isArray(e) || !e.length || e.length > 128) throw Error("消息需要 1 至 128 个消息段");
 	let t = 0, n = 0, r = 0;
 	return e.map((e) => {
@@ -58,13 +59,13 @@ function h(e) {
 				text: e.text
 			};
 		}
-		let a = f(e.name, 255), o = (e) => {
-			let t = m(e);
+		let a = p(e.name, 255), o = (e) => {
+			let t = h(e);
 			if ((n += JSON.stringify(t).length) > 65536) throw Error("扩展消息段数据过大");
 			return t;
 		};
 		if (i === "custom") {
-			let t = f(e.kind, 100, !0);
+			let t = p(e.kind, 100, !0);
 			if (!/^[a-z][\w-]*:[\w.-]+$/i.test(t)) throw Error("扩展消息段需要命名空间");
 			return {
 				type: i,
@@ -75,7 +76,7 @@ function h(e) {
 			};
 		}
 		if (i === "at" || i === "face") {
-			let t = f(e.id, 128, !0);
+			let t = p(e.id, 128, !0);
 			if (!t.trim()) throw Error("无效的消息段 ID");
 			return i === "at" ? {
 				type: i,
@@ -85,11 +86,11 @@ function h(e) {
 				type: i,
 				id: t,
 				name: a,
-				emoji: f(e.emoji, 32)
+				emoji: p(e.emoji, 32)
 			};
 		}
-		if (!u(e)) throw Error("未知的消息段类型");
-		let s = f(e.ref, 2048), c = e.src === void 0 ? void 0 : p(e.src, e.type);
+		if (!d(e)) throw Error("未知的消息段类型");
+		let s = p(e.ref, 2048), c = e.src === void 0 ? void 0 : m(e.src, e.type);
 		if (!c && !s) throw Error("缺少媒体来源");
 		let l = e.size;
 		if (c?.startsWith("data:") && (l = (c.length - c.indexOf(",") - 1) * 3 / 4 - (c.endsWith("==") ? 2 : +!!c.endsWith("=")), t += l), l !== void 0 && (!Number.isSafeInteger(l) || l < 0)) throw Error("无效的文件大小");
@@ -104,7 +105,7 @@ function h(e) {
 		};
 	});
 }
-var g = {
+var _ = {
 	custom: (e, t = {}, n) => ({
 		type: "custom",
 		kind: e,
@@ -147,59 +148,59 @@ var g = {
 		name: t
 	}),
 	message: function(e) {
-		let t = h(e), n = t.map(d).join("");
+		let t = g(e), n = t.map(f).join("");
 		if (!n.trim() || n.length > 16e3) throw Error("消息为空或过长");
 		return {
 			segments: t,
 			text: n
 		};
 	}
-}, _ = (e) => Array.isArray(e) ? e.filter((e) => e && typeof e == "object") : [], v = (e) => typeof e == "string" ? e : "", y = (e) => /^[1-9]\d{0,19}$/.test(v(e)) ? v(e) : void 0, b = (e) => e.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}, v = (e) => Array.isArray(e) ? e.filter((e) => e && typeof e == "object") : [], y = (e) => typeof e == "string" ? e : "", b = (e) => /^[1-9]\d{0,19}$/.test(y(e)) ? y(e) : void 0, ee = (e) => e.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 function x(e) {
 	let t = [];
 	e.title && t.push({
 		style: "title",
-		text: v(e.title)
+		text: y(e.title)
 	});
 	let n = e.content_state, r = /* @__PURE__ */ new Map(), i = /* @__PURE__ */ new Set();
 	function a(e) {
-		let t = e?.media_info, n = v(t?.original_img_url || t?.preview_image?.original_img_url);
+		let t = e?.media_info, n = y(t?.original_img_url || t?.preview_image?.original_img_url);
 		if (n) return {
 			url: n,
-			alt: v(e?.media_metadata?.alt_text?.text)
+			alt: y(e?.media_metadata?.alt_text?.text)
 		};
 	}
 	let o = a(e.cover_media);
 	o && (t.push({ pictures: [o] }), i.add(o.url));
-	for (let t of _(e.media_entities)) {
+	for (let t of v(e.media_entities)) {
 		let e = a(t);
 		e && r.set(String(t.media_id ?? t.id), e);
 	}
-	let s = new Map(_(n?.entityMap).map((e) => [String(e.key), e.value])), c = 0;
-	for (let e of _(n?.blocks)) {
-		let n = v(e.text), a = [];
-		for (let t of _(e.entityRanges).reverse()) {
+	let s = new Map(v(n?.entityMap).map((e) => [String(e.key), e.value])), c = 0;
+	for (let e of v(n?.blocks)) {
+		let n = y(e.text), a = [];
+		for (let t of v(e.entityRanges).reverse()) {
 			let e = s.get(String(t.key))?.data;
 			if (e) {
-				for (let t of _(e.mediaItems)) {
+				for (let t of v(e.mediaItems)) {
 					let e = r.get(String(t.mediaId));
 					e && (a.push(e), i.add(e.url));
 				}
 				if (e.url) {
 					let r = t.offset + t.length;
-					n.slice(t.offset, r) !== e.url && (n = n.slice(0, r) + " (" + v(e.url) + ")" + n.slice(r));
+					n.slice(t.offset, r) !== e.url && (n = n.slice(0, r) + " (" + y(e.url) + ")" + n.slice(r));
 				}
-				y(e.tweetId) && (n += " https://x.com/i/status/" + e.tweetId), e.markdown && (n += v(e.markdown));
+				b(e.tweetId) && (n += " https://x.com/i/status/" + e.tweetId), e.markdown && (n += y(e.markdown));
 			}
 		}
-		let o = v(e.type);
+		let o = y(e.type);
 		o === "ordered-list-item" ? n = ++c + ". " + n : c = 0, o === "unordered-list-item" && (n = "• " + n), (n.trim() || !a.length) && t.push({
 			text: n,
 			style: o.startsWith("header") ? "heading" : o === "blockquote" ? "aside" : o === "code-block" ? "code" : void 0
 		}), a.length && t.push({ pictures: a });
 	}
 	if (!n?.blocks?.length) {
-		let n = v(e.plain_text || e.preview_text);
+		let n = y(e.plain_text || e.preview_text);
 		n && t.push({ text: n }), e.plain_text || t.push({
 			text: "文章正文未返回，请打开原帖阅读全文",
 			style: "aside"
@@ -208,8 +209,8 @@ function x(e) {
 	for (let e of r.values()) i.has(e.url) || t.push({ pictures: [e] });
 	return t;
 }
-function S(e) {
-	let t = new Map(_(e?.legacy?.binding_values).map((e) => [e.key, e.value])), n = (e) => v(t.get(e)?.string_value), r = [], i = v(t.get("thumbnail_image_large")?.image_value?.url || t.get("photo_image_full_size_large")?.image_value?.url);
+function te(e) {
+	let t = new Map(v(e?.legacy?.binding_values).map((e) => [e.key, e.value])), n = (e) => y(t.get(e)?.string_value), r = [], i = y(t.get("thumbnail_image_large")?.image_value?.url || t.get("photo_image_full_size_large")?.image_value?.url);
 	i && r.push({ pictures: [{ url: i }] });
 	let a = [
 		n("title"),
@@ -225,80 +226,80 @@ function S(e) {
 		style: "aside"
 	}), r;
 }
-function ee(e, t = 0) {
-	let n = e?.tweet ?? e, r = n?.legacy, i = n?.core?.user_results?.result, a = y(n?.rest_id ?? r?.id_str);
+function ne(e, t = 0) {
+	let n = e?.tweet ?? e, r = n?.legacy, i = n?.core?.user_results?.result, a = b(n?.rest_id ?? r?.id_str);
 	if (!n || !r || !a || !i || i.privacy?.protected || i.legacy?.protected || i.__typename === "UserUnavailable") return;
-	let o = n.note_tweet?.note_tweet_results?.result, s = n.article?.article_results?.result, c = o?.entity_set ?? r.entities, l = v(o?.text || r.full_text), u = _(r.extended_entities?.media), d = u.length ? u : _(r.entities?.media), f = [];
+	let o = n.note_tweet?.note_tweet_results?.result, s = n.article?.article_results?.result, c = o?.entity_set ?? r.entities, l = y(o?.text || r.full_text), u = v(r.extended_entities?.media), d = u.length ? u : v(r.entities?.media), f = [];
 	for (let e of d) {
-		let t = v(e.media_url_https);
+		let t = y(e.media_url_https);
 		t && (f.push({
 			url: t,
-			alt: v(e.ext_alt_text),
+			alt: y(e.ext_alt_text),
 			label: e.type === "video" ? "视频" : e.type === "animated_gif" ? "GIF" : void 0
-		}), e.url && (l = l.replaceAll(v(e.url), "")));
+		}), e.url && (l = l.replaceAll(y(e.url), "")));
 	}
-	for (let e of _(c?.urls)) e.url && e.expanded_url && (l = l.replaceAll(v(e.url), () => v(e.expanded_url)));
+	for (let e of v(c?.urls)) e.url && e.expanded_url && (l = l.replaceAll(y(e.url), () => y(e.expanded_url)));
 	let p = [], m = [
-		v(n.community_results?.result?.name),
-		v(r.place?.full_name),
+		y(n.community_results?.result?.name),
+		y(r.place?.full_name),
 		n.edit_control?.edit_tweet_ids?.length > 1 ? "已编辑" : "",
 		r.possibly_sensitive ? "可能包含敏感内容" : ""
 	].filter(Boolean);
 	m.length && p.push({
 		text: m.join(" · "),
 		style: "aside"
-	}), l.trim() && p.push({ text: b(l.trimEnd()) }), f.length && p.push({ pictures: f }), s && p.push(...x(s)), p.push(...S(n.card));
-	let h = t < 3 ? ee(n.quoted_status_result?.result, t + 1) : void 0;
+	}), l.trim() && p.push({ text: ee(l.trimEnd()) }), f.length && p.push({ pictures: f }), s && p.push(...x(s)), p.push(...te(n.card));
+	let h = t < 3 ? ne(n.quoted_status_result?.result, t + 1) : void 0;
 	r.is_quote_status && !h && p.push({
-		text: "引用帖未展开 " + v(r.quoted_status_permalink?.expanded),
+		text: "引用帖未展开 " + y(r.quoted_status_permalink?.expanded),
 		style: "aside"
 	});
-	let g = v(n.birdwatch_pivot?.subtitle?.text);
+	let g = y(n.birdwatch_pivot?.subtitle?.text);
 	g && p.push({
 		style: "aside",
 		text: "社区附注 · " + g
 	});
-	let te = {
+	let _ = {
 		回复: r.reply_count,
 		转帖: r.retweet_count,
 		引用: r.quote_count,
 		喜欢: r.favorite_count,
 		收藏: r.bookmark_count,
 		浏览: n.views?.count
-	}, C = [];
-	for (let [e, t] of Object.entries(te)) /^\d+$/.test(String(t)) && C.push([e, String(t)]);
+	}, S = [];
+	for (let [e, t] of Object.entries(_)) /^\d+$/.test(String(t)) && S.push([e, String(t)]);
 	return {
 		id: a,
-		parent: y(r.in_reply_to_status_id_str),
-		replyingTo: v(r.in_reply_to_screen_name),
-		name: v(i.core?.name || i.legacy?.name),
-		handle: v(i.core?.screen_name || i.legacy?.screen_name),
-		avatar: v(i.avatar?.image_url || i.legacy?.profile_image_url_https),
+		parent: b(r.in_reply_to_status_id_str),
+		replyingTo: y(r.in_reply_to_screen_name),
+		name: y(i.core?.name || i.legacy?.name),
+		handle: y(i.core?.screen_name || i.legacy?.screen_name),
+		avatar: y(i.avatar?.image_url || i.legacy?.profile_image_url_https),
 		verified: !!(i.is_blue_verified || i.verification?.verified || i.legacy?.verified),
-		date: v(r.created_at),
+		date: y(r.created_at),
 		blocks: p,
 		quote: h,
-		stats: C
+		stats: S
 	};
 }
-function te(e) {
+function S(e) {
 	let t = /* @__PURE__ */ new Map(), n = e.data, r = n?.threaded_conversation_with_injections_v2 ?? n?.threaded_conversation_with_injections;
 	function i(e, n) {
 		if (e?.promotedMetadata) return;
-		let r = ee(e?.tweet_results?.result);
+		let r = ne(e?.tweet_results?.result);
 		r && (n === "tweet-" + r.id || !t.has(r.id)) && t.set(r.id, r);
 	}
-	for (let e of _(r?.instructions)) {
-		for (let t of [..._(e.entries), e.entry]) {
+	for (let e of v(r?.instructions)) {
+		for (let t of [...v(e.entries), e.entry]) {
 			let n = t?.content;
 			i(n?.itemContent, e.type === "TimelineAddEntries" ? t?.entryId : void 0);
-			for (let e of _(n?.items)) i(e.item?.itemContent);
+			for (let e of v(n?.items)) i(e.item?.itemContent);
 		}
-		for (let t of _(e.moduleItems)) i(t.item?.itemContent);
+		for (let t of v(e.moduleItems)) i(t.item?.itemContent);
 	}
 	return t;
 }
-async function C(e, t, n, r) {
+async function re(e, t, n, r) {
 	r.throwIfAborted();
 	let i = await t(e), a = [], o = e, s = /* @__PURE__ */ new Set();
 	for (; o && !s.has(o) && a.length < n;) {
@@ -318,8 +319,8 @@ async function C(e, t, n, r) {
 	};
 }
 // src/query.ts
-var ne = "aUKBHJiWfuwX9tKsR-UKhg";
-function re(e, t = ne) {
+var ie = "aUKBHJiWfuwX9tKsR-UKhg";
+function ae(e, t = ie) {
 	if (!/^[1-9]\d{0,19}$/.test(e) || !/^[\w-]{8,64}$/.test(t)) throw Error("无效的查询参数");
 	let n = new URL(`https://x.com/i/api/graphql/${t}/TweetDetail`), r = {
 		focalTweetId: e,
@@ -381,12 +382,12 @@ function re(e, t = ne) {
 	})), n.href;
 }
 // src/x.ts
-var w = class extends Error {};
-function ie(e) {
+var C = class extends Error {};
+function oe(e) {
 	let t = String(e.cookie ?? "").trim().replace(/^cookie:\s*/i, ""), n = String(e.auth ?? "").trim().replace(/^authorization:\s*/i, "").replace(/^bearer\s+/i, ""), r = String(e.xcsrf ?? "").trim().replace(/^x-csrf-token:\s*/i, "") || t.match(/(?:^|;\s*)ct0=([^;\s]+)/)?.[1];
-	if (!/(?:^|;\s*)auth_token=[^;\s]+/.test(t) || /[^\x20-\x7e]/.test(t)) throw new w("请检查 X 会话 Cookie，需包含 auth_token。");
-	if (!/^[\x21-\x7e]+$/.test(n)) throw new w("请检查 Authorization。");
-	if (!r || !/^[\x21-\x7e]+$/.test(r)) throw new w("请填写 X-CSRF-Token 或在 Cookie 中提供 ct0。");
+	if (!/(?:^|;\s*)auth_token=[^;\s]+/.test(t) || /[^\x20-\x7e]/.test(t)) throw new C("请检查 X 会话 Cookie，需包含 auth_token。");
+	if (!/^[\x21-\x7e]+$/.test(n)) throw new C("请检查 Authorization。");
+	if (!r || !/^[\x21-\x7e]+$/.test(r)) throw new C("请填写 X-CSRF-Token 或在 Cookie 中提供 ct0。");
 	return {
 		cookie: t,
 		authorization: "Bearer " + n,
@@ -396,7 +397,7 @@ function ie(e) {
 		"x-twitter-client-language": "zh-cn"
 	};
 }
-async function ae(e, t) {
+async function se(e, t) {
 	let n = e.body?.getReader();
 	if (!n) throw Error("无响应体");
 	let r = [], i = 0;
@@ -412,9 +413,9 @@ async function ae(e, t) {
 		await n.cancel().catch(() => {});
 	}
 }
-var oe = /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])(?:\/(?:photo|video)\/\d+)?\/?(?:[?#][a-z0-9_~%&=+.:/?#-]*)?/gi;
-async function se(e, t, n, r, i) {
-	let a = ie(t), o = await e(re(n, String(t.queryId || "").trim() || void 0), {
+var ce = /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])(?:\/(?:photo|video)\/\d+)?\/?(?:[?#][a-z0-9_~%&=+.:/?#-]*)?/gi;
+async function le(e, t, n, r, i) {
+	let a = oe(t), o = await e(ae(n, String(t.queryId || "").trim() || void 0), {
 		method: "GET",
 		redirect: "error",
 		signal: AbortSignal.any([r, AbortSignal.timeout(18e3)]),
@@ -428,17 +429,17 @@ async function se(e, t, n, r, i) {
 			pragma: "no-cache",
 			priority: "u=1, i",
 			referer: function(e, t) {
-				let n = t?.matchAll(oe).next().value;
+				let n = t?.matchAll(ce).next().value;
 				return !n || n[0] !== t || n[1] !== e ? "https://x.com/i/status/" + e : /^https?:\/\//i.test(t) ? t : "https://" + t;
 			}(n, i)
 		}
 	});
-	if (!o.ok) throw await o.body?.cancel(), o.status === 401 || o.status === 403 ? new w("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。") : o.status === 429 ? new w("X 请求过于频繁，请稍后再试。") : o.status === 404 ? new w("X TweetDetail 返回 HTTP 404。请核对帖子链接、查询 ID 和会话。") : new w("X 请求失败，HTTP " + o.status);
-	let s = te(JSON.parse((await ae(o, 0xc00000)).toString("utf8")));
-	if (!s.has(n)) throw new w("X 未返回可分享的帖子，请检查链接、会话或可见范围。");
+	if (!o.ok) throw await o.body?.cancel(), o.status === 401 || o.status === 403 ? new C("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。") : o.status === 429 ? new C("X 请求过于频繁，请稍后再试。") : o.status === 404 ? new C("X TweetDetail 返回 HTTP 404。请核对帖子链接、查询 ID 和会话。") : new C("X 请求失败，HTTP " + o.status);
+	let s = S(JSON.parse((await se(o, 0xc00000)).toString("utf8")));
+	if (!s.has(n)) throw new C("X 未返回可分享的帖子，请检查链接、会话或可见范围。");
 	return s;
 }
-async function ce(e, t, n) {
+async function ue(e, t, n) {
 	let r = /* @__PURE__ */ new Set();
 	function i(e) {
 		for (let t of e.blocks) if ("pictures" in t) for (let e of t.pictures) r.add(e.url);
@@ -461,7 +462,7 @@ async function ce(e, t, n) {
 					await i.body?.cancel();
 					continue;
 				}
-				let l = await ae(i, Math.min(8 * s, c));
+				let l = await se(i, Math.min(8 * s, c));
 				if (l.length > c) continue;
 				c -= l.length, a.set(t, `data:${o};base64,${l.toString("base64")}`);
 			} catch {
@@ -471,44 +472,44 @@ async function ce(e, t, n) {
 	})), a;
 }
 // node_modules/@resvg/resvg-wasm/index.mjs
-var T, E = Array(128).fill(void 0);
-E.push(void 0, null, !0, !1);
-var D = E.length;
+var w, T = Array(128).fill(void 0);
+T.push(void 0, null, !0, !1);
+var E = T.length;
+function D(e) {
+	E === T.length && T.push(T.length + 1);
+	let t = E;
+	return E = T[t], T[t] = e, t;
+}
 function O(e) {
-	D === E.length && E.push(E.length + 1);
-	let t = D;
-	return D = E[t], E[t] = e, t;
+	return T[e];
 }
 function k(e) {
-	return E[e];
-}
-function A(e) {
-	let t = k(e);
+	let t = O(e);
 	return function(e) {
-		e < 132 || (E[e] = D, D = e);
+		e < 132 || (T[e] = E, E = e);
 	}(e), t;
 }
-var j = 0, M = null;
-function N() {
-	return (M === null || M.byteLength === 0) && (M = new Uint8Array(T.memory.buffer)), M;
+var A = 0, j = null;
+function M() {
+	return (j === null || j.byteLength === 0) && (j = new Uint8Array(w.memory.buffer)), j;
 }
-var P = typeof TextEncoder < "u" ? new TextEncoder("utf-8") : { encode: () => {
+var N = typeof TextEncoder < "u" ? new TextEncoder("utf-8") : { encode: () => {
 	throw Error("TextEncoder not available");
-} }, le = typeof P.encodeInto == "function" ? function(e, t) {
-	return P.encodeInto(e, t);
+} }, de = typeof N.encodeInto == "function" ? function(e, t) {
+	return N.encodeInto(e, t);
 } : function(e, t) {
-	let n = P.encode(e);
+	let n = N.encode(e);
 	return t.set(n), {
 		read: e.length,
 		written: n.length
 	};
 };
-function F(e, t, n) {
+function P(e, t, n) {
 	if (n === void 0) {
-		let n = P.encode(e), r = t(n.length, 1) >>> 0;
-		return N().subarray(r, r + n.length).set(n), j = n.length, r;
+		let n = N.encode(e), r = t(n.length, 1) >>> 0;
+		return M().subarray(r, r + n.length).set(n), A = n.length, r;
 	}
-	let r = e.length, i = t(r, 1) >>> 0, a = N(), o = 0;
+	let r = e.length, i = t(r, 1) >>> 0, a = M(), o = 0;
 	for (; o < r; o++) {
 		let t = e.charCodeAt(o);
 		if (t > 127) break;
@@ -516,196 +517,196 @@ function F(e, t, n) {
 	}
 	if (o !== r) {
 		o !== 0 && (e = e.slice(o)), i = n(i, r, r = o + e.length * 3, 1) >>> 0;
-		let t = N().subarray(i + o, i + r), a = le(e, t);
+		let t = M().subarray(i + o, i + r), a = de(e, t);
 		o += a.written, i = n(i, r, o, 1) >>> 0;
 	}
-	return j = o, i;
+	return A = o, i;
 }
-function I(e) {
+function F(e) {
 	return e == null;
 }
-var L = null;
-function R() {
-	return (L === null || L.byteLength === 0) && (L = new Int32Array(T.memory.buffer)), L;
+var I = null;
+function L() {
+	return (I === null || I.byteLength === 0) && (I = new Int32Array(w.memory.buffer)), I;
 }
-var ue = typeof TextDecoder < "u" ? new TextDecoder("utf-8", {
+var et = typeof TextDecoder < "u" ? new TextDecoder("utf-8", {
 	ignoreBOM: !0,
 	fatal: !0
 }) : { decode: () => {
 	throw Error("TextDecoder not available");
 } };
-typeof TextDecoder < "u" && ue.decode();
-function z(e, t) {
-	return e >>>= 0, ue.decode(N().subarray(e, e + t));
+typeof TextDecoder < "u" && et.decode();
+function R(e, t) {
+	return e >>>= 0, et.decode(M().subarray(e, e + t));
 }
-function de(e, t) {
+function tt(e, t) {
 	if (!(e instanceof t)) throw Error(`expected instance of ${t.name}`);
 	return e.ptr;
 }
-var et = typeof FinalizationRegistry > "u" ? {
+var nt = typeof FinalizationRegistry > "u" ? {
 	register: () => {},
 	unregister: () => {}
-} : new FinalizationRegistry((e) => T.__wbg_bbox_free(e >>> 0)), B = class e {
+} : new FinalizationRegistry((e) => w.__wbg_bbox_free(e >>> 0)), z = class e {
 	static __wrap(t) {
 		t >>>= 0;
 		let n = Object.create(e.prototype);
-		return n.__wbg_ptr = t, et.register(n, n.__wbg_ptr, n), n;
+		return n.__wbg_ptr = t, nt.register(n, n.__wbg_ptr, n), n;
 	}
 	__destroy_into_raw() {
 		let e = this.__wbg_ptr;
-		return this.__wbg_ptr = 0, et.unregister(this), e;
+		return this.__wbg_ptr = 0, nt.unregister(this), e;
 	}
 	free() {
 		let e = this.__destroy_into_raw();
-		T.__wbg_bbox_free(e);
+		w.__wbg_bbox_free(e);
 	}
 	get x() {
-		return T.__wbg_get_bbox_x(this.__wbg_ptr);
+		return w.__wbg_get_bbox_x(this.__wbg_ptr);
 	}
 	set x(e) {
-		T.__wbg_set_bbox_x(this.__wbg_ptr, e);
+		w.__wbg_set_bbox_x(this.__wbg_ptr, e);
 	}
 	get y() {
-		return T.__wbg_get_bbox_y(this.__wbg_ptr);
+		return w.__wbg_get_bbox_y(this.__wbg_ptr);
 	}
 	set y(e) {
-		T.__wbg_set_bbox_y(this.__wbg_ptr, e);
+		w.__wbg_set_bbox_y(this.__wbg_ptr, e);
 	}
 	get width() {
-		return T.__wbg_get_bbox_width(this.__wbg_ptr);
+		return w.__wbg_get_bbox_width(this.__wbg_ptr);
 	}
 	set width(e) {
-		T.__wbg_set_bbox_width(this.__wbg_ptr, e);
+		w.__wbg_set_bbox_width(this.__wbg_ptr, e);
 	}
 	get height() {
-		return T.__wbg_get_bbox_height(this.__wbg_ptr);
+		return w.__wbg_get_bbox_height(this.__wbg_ptr);
 	}
 	set height(e) {
-		T.__wbg_set_bbox_height(this.__wbg_ptr, e);
-	}
-}, tt = typeof FinalizationRegistry > "u" ? {
-	register: () => {},
-	unregister: () => {}
-} : new FinalizationRegistry((e) => T.__wbg_renderedimage_free(e >>> 0)), nt = class e {
-	static __wrap(t) {
-		t >>>= 0;
-		let n = Object.create(e.prototype);
-		return n.__wbg_ptr = t, tt.register(n, n.__wbg_ptr, n), n;
-	}
-	__destroy_into_raw() {
-		let e = this.__wbg_ptr;
-		return this.__wbg_ptr = 0, tt.unregister(this), e;
-	}
-	free() {
-		let e = this.__destroy_into_raw();
-		T.__wbg_renderedimage_free(e);
-	}
-	get width() {
-		return T.renderedimage_width(this.__wbg_ptr) >>> 0;
-	}
-	get height() {
-		return T.renderedimage_height(this.__wbg_ptr) >>> 0;
-	}
-	asPng() {
-		try {
-			let n = T.__wbindgen_add_to_stack_pointer(-16);
-			T.renderedimage_asPng(n, this.__wbg_ptr);
-			var e = R()[n / 4 + 0], t = R()[n / 4 + 1];
-			if (R()[n / 4 + 2]) throw A(t);
-			return A(e);
-		} finally {
-			T.__wbindgen_add_to_stack_pointer(16);
-		}
-	}
-	get pixels() {
-		return A(T.renderedimage_pixels(this.__wbg_ptr));
+		w.__wbg_set_bbox_height(this.__wbg_ptr, e);
 	}
 }, rt = typeof FinalizationRegistry > "u" ? {
 	register: () => {},
 	unregister: () => {}
-} : new FinalizationRegistry((e) => T.__wbg_resvg_free(e >>> 0)), it = class {
+} : new FinalizationRegistry((e) => w.__wbg_renderedimage_free(e >>> 0)), it = class e {
+	static __wrap(t) {
+		t >>>= 0;
+		let n = Object.create(e.prototype);
+		return n.__wbg_ptr = t, rt.register(n, n.__wbg_ptr, n), n;
+	}
 	__destroy_into_raw() {
 		let e = this.__wbg_ptr;
 		return this.__wbg_ptr = 0, rt.unregister(this), e;
 	}
 	free() {
 		let e = this.__destroy_into_raw();
-		T.__wbg_resvg_free(e);
+		w.__wbg_renderedimage_free(e);
+	}
+	get width() {
+		return w.renderedimage_width(this.__wbg_ptr) >>> 0;
+	}
+	get height() {
+		return w.renderedimage_height(this.__wbg_ptr) >>> 0;
+	}
+	asPng() {
+		try {
+			let n = w.__wbindgen_add_to_stack_pointer(-16);
+			w.renderedimage_asPng(n, this.__wbg_ptr);
+			var e = L()[n / 4 + 0], t = L()[n / 4 + 1];
+			if (L()[n / 4 + 2]) throw k(t);
+			return k(e);
+		} finally {
+			w.__wbindgen_add_to_stack_pointer(16);
+		}
+	}
+	get pixels() {
+		return k(w.renderedimage_pixels(this.__wbg_ptr));
+	}
+}, at = typeof FinalizationRegistry > "u" ? {
+	register: () => {},
+	unregister: () => {}
+} : new FinalizationRegistry((e) => w.__wbg_resvg_free(e >>> 0)), ot = class {
+	__destroy_into_raw() {
+		let e = this.__wbg_ptr;
+		return this.__wbg_ptr = 0, at.unregister(this), e;
+	}
+	free() {
+		let e = this.__destroy_into_raw();
+		w.__wbg_resvg_free(e);
 	}
 	constructor(e, t, n) {
 		try {
-			let s = T.__wbindgen_add_to_stack_pointer(-16);
-			var r = I(t) ? 0 : F(t, T.__wbindgen_malloc, T.__wbindgen_realloc), i = j;
-			T.resvg_new(s, O(e), r, i, I(n) ? 0 : O(n));
-			var a = R()[s / 4 + 0], o = R()[s / 4 + 1];
-			if (R()[s / 4 + 2]) throw A(o);
+			let s = w.__wbindgen_add_to_stack_pointer(-16);
+			var r = F(t) ? 0 : P(t, w.__wbindgen_malloc, w.__wbindgen_realloc), i = A;
+			w.resvg_new(s, D(e), r, i, F(n) ? 0 : D(n));
+			var a = L()[s / 4 + 0], o = L()[s / 4 + 1];
+			if (L()[s / 4 + 2]) throw k(o);
 			return this.__wbg_ptr = a >>> 0, this;
 		} finally {
-			T.__wbindgen_add_to_stack_pointer(16);
+			w.__wbindgen_add_to_stack_pointer(16);
 		}
 	}
 	get width() {
-		return T.resvg_width(this.__wbg_ptr);
+		return w.resvg_width(this.__wbg_ptr);
 	}
 	get height() {
-		return T.resvg_height(this.__wbg_ptr);
+		return w.resvg_height(this.__wbg_ptr);
 	}
 	render() {
 		try {
-			let n = T.__wbindgen_add_to_stack_pointer(-16);
-			T.resvg_render(n, this.__wbg_ptr);
-			var e = R()[n / 4 + 0], t = R()[n / 4 + 1];
-			if (R()[n / 4 + 2]) throw A(t);
-			return nt.__wrap(e);
+			let n = w.__wbindgen_add_to_stack_pointer(-16);
+			w.resvg_render(n, this.__wbg_ptr);
+			var e = L()[n / 4 + 0], t = L()[n / 4 + 1];
+			if (L()[n / 4 + 2]) throw k(t);
+			return it.__wrap(e);
 		} finally {
-			T.__wbindgen_add_to_stack_pointer(16);
+			w.__wbindgen_add_to_stack_pointer(16);
 		}
 	}
 	toString() {
 		let e, t;
 		try {
-			let i = T.__wbindgen_add_to_stack_pointer(-16);
-			T.resvg_toString(i, this.__wbg_ptr);
-			var n = R()[i / 4 + 0], r = R()[i / 4 + 1];
-			return e = n, t = r, z(n, r);
+			let i = w.__wbindgen_add_to_stack_pointer(-16);
+			w.resvg_toString(i, this.__wbg_ptr);
+			var n = L()[i / 4 + 0], r = L()[i / 4 + 1];
+			return e = n, t = r, R(n, r);
 		} finally {
-			T.__wbindgen_add_to_stack_pointer(16), T.__wbindgen_free(e, t, 1);
+			w.__wbindgen_add_to_stack_pointer(16), w.__wbindgen_free(e, t, 1);
 		}
 	}
 	innerBBox() {
-		let e = T.resvg_innerBBox(this.__wbg_ptr);
-		return e === 0 ? void 0 : B.__wrap(e);
+		let e = w.resvg_innerBBox(this.__wbg_ptr);
+		return e === 0 ? void 0 : z.__wrap(e);
 	}
 	getBBox() {
-		let e = T.resvg_getBBox(this.__wbg_ptr);
-		return e === 0 ? void 0 : B.__wrap(e);
+		let e = w.resvg_getBBox(this.__wbg_ptr);
+		return e === 0 ? void 0 : z.__wrap(e);
 	}
 	cropByBBox(e) {
-		de(e, B), T.resvg_cropByBBox(this.__wbg_ptr, e.__wbg_ptr);
+		tt(e, z), w.resvg_cropByBBox(this.__wbg_ptr, e.__wbg_ptr);
 	}
 	imagesToResolve() {
 		try {
-			let n = T.__wbindgen_add_to_stack_pointer(-16);
-			T.resvg_imagesToResolve(n, this.__wbg_ptr);
-			var e = R()[n / 4 + 0], t = R()[n / 4 + 1];
-			if (R()[n / 4 + 2]) throw A(t);
-			return A(e);
+			let n = w.__wbindgen_add_to_stack_pointer(-16);
+			w.resvg_imagesToResolve(n, this.__wbg_ptr);
+			var e = L()[n / 4 + 0], t = L()[n / 4 + 1];
+			if (L()[n / 4 + 2]) throw k(t);
+			return k(e);
 		} finally {
-			T.__wbindgen_add_to_stack_pointer(16);
+			w.__wbindgen_add_to_stack_pointer(16);
 		}
 	}
 	resolveImage(e, t) {
 		try {
-			let r = T.__wbindgen_add_to_stack_pointer(-16), i = F(e, T.__wbindgen_malloc, T.__wbindgen_realloc), a = j;
-			T.resvg_resolveImage(r, this.__wbg_ptr, i, a, O(t));
-			var n = R()[r / 4 + 0];
-			if (R()[r / 4 + 1]) throw A(n);
+			let r = w.__wbindgen_add_to_stack_pointer(-16), i = P(e, w.__wbindgen_malloc, w.__wbindgen_realloc), a = A;
+			w.resvg_resolveImage(r, this.__wbg_ptr, i, a, D(t));
+			var n = L()[r / 4 + 0];
+			if (L()[r / 4 + 1]) throw k(n);
 		} finally {
-			T.__wbindgen_add_to_stack_pointer(16);
+			w.__wbindgen_add_to_stack_pointer(16);
 		}
 	}
 };
-async function at(e, t) {
+async function st(e, t) {
 	if (typeof Response == "function" && e instanceof Response) {
 		if (typeof WebAssembly.instantiateStreaming == "function") try {
 			return await WebAssembly.instantiateStreaming(e, t);
@@ -724,80 +725,80 @@ async function at(e, t) {
 		} : n;
 	}
 }
-function ot() {
+function ct() {
 	let e = {};
 	return e.wbg = {}, e.wbg.__wbg_new_28c511d9baebfa89 = function(e, t) {
-		return O(Error(z(e, t)));
+		return D(Error(R(e, t)));
 	}, e.wbg.__wbindgen_memory = function() {
-		return O(T.memory);
+		return D(w.memory);
 	}, e.wbg.__wbg_buffer_12d079cc21e14bdb = function(e) {
-		return O(k(e).buffer);
+		return D(O(e).buffer);
 	}, e.wbg.__wbg_newwithbyteoffsetandlength_aa4a17c33a06e5cb = function(e, t, n) {
-		return O(new Uint8Array(k(e), t >>> 0, n >>> 0));
+		return D(new Uint8Array(O(e), t >>> 0, n >>> 0));
 	}, e.wbg.__wbindgen_object_drop_ref = function(e) {
-		A(e);
+		k(e);
 	}, e.wbg.__wbg_new_63b92bc8671ed464 = function(e) {
-		return O(new Uint8Array(k(e)));
+		return D(new Uint8Array(O(e)));
 	}, e.wbg.__wbg_values_839f3396d5aac002 = function(e) {
-		return O(k(e).values());
+		return D(O(e).values());
 	}, e.wbg.__wbg_next_196c84450b364254 = function() {
 		return function(e, t) {
 			try {
 				return e.apply(this, t);
 			} catch (e) {
-				T.__wbindgen_exn_store(O(e));
+				w.__wbindgen_exn_store(D(e));
 			}
 		}(function(e) {
-			return O(k(e).next());
+			return D(O(e).next());
 		}, arguments);
 	}, e.wbg.__wbg_done_298b57d23c0fc80c = function(e) {
-		return k(e).done;
+		return O(e).done;
 	}, e.wbg.__wbg_value_d93c65011f51a456 = function(e) {
-		return O(k(e).value);
+		return D(O(e).value);
 	}, e.wbg.__wbg_instanceof_Uint8Array_2b3bbecd033d19f6 = function(e) {
 		let t;
 		try {
-			t = k(e) instanceof Uint8Array;
+			t = O(e) instanceof Uint8Array;
 		} catch {
 			t = !1;
 		}
 		return t;
 	}, e.wbg.__wbindgen_string_get = function(e, t) {
-		let n = k(t), r = typeof n == "string" ? n : void 0;
-		var i = I(r) ? 0 : F(r, T.__wbindgen_malloc, T.__wbindgen_realloc), a = j;
-		R()[e / 4 + 1] = a, R()[e / 4 + 0] = i;
+		let n = O(t), r = typeof n == "string" ? n : void 0;
+		var i = F(r) ? 0 : P(r, w.__wbindgen_malloc, w.__wbindgen_realloc), a = A;
+		L()[e / 4 + 1] = a, L()[e / 4 + 0] = i;
 	}, e.wbg.__wbg_new_16b304a2cfa7ff4a = function() {
-		return O([]);
+		return D([]);
 	}, e.wbg.__wbindgen_string_new = function(e, t) {
-		return O(z(e, t));
+		return D(R(e, t));
 	}, e.wbg.__wbg_push_a5b05aedc7234f9f = function(e, t) {
-		return k(e).push(k(t));
+		return O(e).push(O(t));
 	}, e.wbg.__wbg_length_c20a40f15020d68a = function(e) {
-		return k(e).length;
+		return O(e).length;
 	}, e.wbg.__wbg_set_a47bac70306a19a7 = function(e, t, n) {
-		k(e).set(k(t), n >>> 0);
+		O(e).set(O(t), n >>> 0);
 	}, e.wbg.__wbindgen_throw = function(e, t) {
-		throw Error(z(e, t));
+		throw Error(R(e, t));
 	}, e;
 }
-async function st(e) {
-	if (T !== void 0) return T;
+async function lt(e) {
+	if (w !== void 0) return w;
 	e === void 0 && (e = new URL("index_bg.wasm", void 0));
-	let t = ot();
+	let t = ct();
 	(typeof e == "string" || typeof Request == "function" && e instanceof Request || typeof URL == "function" && e instanceof URL) && (e = fetch(e));
-	let { instance: n, module: r } = await at(await e, t);
+	let { instance: n, module: r } = await st(await e, t);
 	return function(e, t) {
-		return T = e.exports, st.__wbindgen_wasm_module = t, M = L = null, T;
+		return w = e.exports, lt.__wbindgen_wasm_module = t, j = I = null, w;
 	}(n, r);
 }
-var ct = st, V = !1, lt = async (e) => {
-	if (V) throw Error("Already initialized. The `initWasm()` function can be used only once.");
-	await ct(await e), V = !0;
-}, ut = class extends it {
+var ut = lt, B = !1, dt = async (e) => {
+	if (B) throw Error("Already initialized. The `initWasm()` function can be used only once.");
+	await ut(await e), B = !0;
+}, en = class extends ot {
 	constructor(e, t) {
-		if (!V) throw Error("Wasm has not been initialized. Call `initWasm()` function.");
+		if (!B) throw Error("Wasm has not been initialized. Call `initWasm()` function.");
 		let n = t?.font;
-		if (n && dt(n)) {
+		if (n && tn(n)) {
 			let r = {
 				...t,
 				font: {
@@ -809,73 +810,73 @@ var ct = st, V = !1, lt = async (e) => {
 		} else super(e, JSON.stringify(t));
 	}
 };
-function dt(e) {
+function tn(e) {
 	return Object.prototype.hasOwnProperty.call(e, "fontBuffers");
 }
 // node_modules/image-size/dist/esm/types/bmp.js
-var en = {
+var nn = {
 	validate: (e) => e.is(0, "BM"),
 	calculate: (e) => ({
 		height: Math.abs(e.i32le(22)),
 		width: e.u32le(18)
 	})
-}, tn = 1, nn = 6, rn = 16;
-function an(e, t) {
+}, rn = 1, an = 6, on = 16;
+function sn(e, t) {
 	let n = e.u8(t);
 	return n === 0 ? 256 : n;
 }
-function on(e, t) {
-	let n = nn + t * rn;
+function cn(e, t) {
+	let n = an + t * on;
 	return {
-		height: an(e, n + 1),
-		width: an(e, n)
+		height: sn(e, n + 1),
+		width: sn(e, n)
 	};
 }
-var sn = {
+var ln = {
 	validate(e) {
 		let t = e.u16le(0), n = e.u16le(4);
-		return t !== 0 || n === 0 ? !1 : e.u16le(2) === tn;
+		return t !== 0 || n === 0 ? !1 : e.u16le(2) === rn;
 	},
 	calculate(e) {
 		let t = e.u16le(4);
-		if (nn + t * rn > e.byteLength) throw TypeError("Invalid ICO");
-		let n = on(e, 0);
+		if (an + t * on > e.byteLength) throw TypeError("Invalid ICO");
+		let n = cn(e, 0);
 		if (t === 1) return n;
 		let r = [];
-		for (let n = 0; n < t; n += 1) r.push(on(e, n));
+		for (let n = 0; n < t; n += 1) r.push(cn(e, n));
 		return {
 			width: n.width,
 			height: n.height,
 			images: r
 		};
 	}
-}, cn = 2, ln = {
+}, un = 2, dn = {
 	validate(e) {
 		let t = e.u16le(0), n = e.u16le(4);
-		return t !== 0 || n === 0 ? !1 : e.u16le(2) === cn;
+		return t !== 0 || n === 0 ? !1 : e.u16le(2) === un;
 	},
-	calculate: (e) => sn.calculate(e)
-}, un = {
+	calculate: (e) => ln.calculate(e)
+}, er = {
 	validate: (e) => e.u32le(0) === 542327876,
 	calculate: (e) => ({
 		height: e.u32le(12),
 		width: e.u32le(16)
 	})
-}, dn = {
+}, tr = {
 	validate: (e) => e.is(0, "GIF8") && (e.u8(4) === 55 || e.u8(4) === 57) && e.u8(5) === 97,
 	calculate: (e) => ({
 		height: e.u16le(8),
 		width: e.u16le(6)
 	})
-}, H = 8, er = 16, U = (e) => e.charCodeAt(0) << 24 | e.charCodeAt(1) << 16 | e.charCodeAt(2) << 8 | e.charCodeAt(3);
-function tr(e, t, n) {
+}, V = 8, nr = 16, H = (e) => e.charCodeAt(0) << 24 | e.charCodeAt(1) << 16 | e.charCodeAt(2) << 8 | e.charCodeAt(3);
+function rr(e, t, n) {
 	let r = e.byteLength - t;
-	if (r < H) return;
+	if (r < V) return;
 	let i = e.u32be(t), a;
 	if (i === 1) {
-		if (r < er) return;
+		if (r < nr) return;
 		let n = e.u64be(t + 8);
-		if (n < BigInt(er) || n > BigInt(r)) return;
+		if (n < BigInt(nr) || n > BigInt(r)) return;
 		a = Number(n);
 	} else a = i === 0 ? r : i;
 	if (!(r < a)) return {
@@ -884,21 +885,21 @@ function tr(e, t, n) {
 		matches: e.u32be(t + 4) === n
 	};
 }
-function W(e, t, n) {
-	let r = U(t), i = n;
-	for (; i < e.byteLength && !(e.byteLength - i < H);) {
-		let n = tr(e, i, r);
+function U(e, t, n) {
+	let r = H(t), i = n;
+	for (; i < e.byteLength && !(e.byteLength - i < V);) {
+		let n = rr(e, i, r);
 		if (!n) break;
 		if (n.matches) return {
 			name: t,
 			offset: n.offset,
 			size: n.size
 		};
-		i += Math.max(n.size, H);
+		i += Math.max(n.size, V);
 	}
 }
 // node_modules/image-size/dist/esm/types/heif.js
-var nr = new Map(Object.keys({
+var ir = new Map(Object.keys({
 	avif: "avif",
 	avis: "avif",
 	mif1: "heif",
@@ -907,7 +908,7 @@ var nr = new Map(Object.keys({
 	heix: "heic",
 	hevc: "heic",
 	hevx: "heic"
-}).map((e) => [U(e), e])), rr = (e, t, n, r) => {
+}).map((e) => [H(e), e])), ar = (e, t, n, r) => {
 	if (t.size < 40) return;
 	let i = e.u32be(t.offset + 8), a = e.u32be(t.offset + 12), o = e.u32be(t.offset + 16), s = e.u32be(t.offset + 20);
 	if (a === 0 || s === 0) return;
@@ -916,7 +917,7 @@ var nr = new Map(Object.keys({
 		width: c,
 		height: l
 	};
-}, ir = (e, t) => {
+}, or = (e, t) => {
 	let n = e ?? 0;
 	return t === void 0 ? [
 		1,
@@ -934,14 +935,14 @@ var nr = new Map(Object.keys({
 		2,
 		5
 	][n];
-}, G = (e, t) => {
+}, W = (e, t) => {
 	if (t) for (let n of e) {
 		let e = t.get(n);
 		if (e !== void 0) return e;
 	}
-}, ar = (e, t, n, r) => {
+}, sr = (e, t, n, r) => {
 	if (!t || !n) return;
-	let i = W(e, "ipma", r.offset + r.size);
+	let i = U(e, "ipma", r.offset + r.size);
 	if (!i || i.offset + i.size > n.offset + n.size) return;
 	let a = e.u8(i.offset + 11), o = e.u32be(i.offset + 12), s = i.offset + 16, c = /* @__PURE__ */ new Map();
 	for (let t = 0; t < o && s < e.byteLength; t++) {
@@ -958,29 +959,29 @@ var nr = new Map(Object.keys({
 		c.set(t, r);
 	}
 	return c;
-}, or = (e) => {
+}, cr = (e) => {
 	let t = /* @__PURE__ */ new Map();
 	if (e) for (let n of e.values()) for (let e of n) t.has(e) || t.set(e, n);
 	return (e) => t.get(e);
-}, sr = (e, t) => {
+}, lr = (e, t) => {
 	e.length > 0 && !e[e.length - 1] && (e[e.length - 1] = t);
-}, cr = {
+}, ur = {
 	validate(e) {
 		if (!e.is(4, "ftyp")) return !1;
-		let t = W(e, "ftyp", 0);
-		return t ? nr.has(e.u32be(t.offset + 8)) : !1;
+		let t = U(e, "ftyp", 0);
+		return t ? ir.has(e.u32be(t.offset + 8)) : !1;
 	},
 	calculate(e) {
-		let t = W(e, "meta", 0), n = t && W(e, "iprp", t.offset + 12), r = n && W(e, "ipco", n.offset + 8);
+		let t = U(e, "meta", 0), n = t && U(e, "iprp", t.offset + 12), r = n && U(e, "ipco", n.offset + 8);
 		if (!r) throw TypeError("Invalid HEIF, no ipco box found");
-		let i = nr.get(e.u32be(8)), a = [], o = [], s = [], c = [], l = /* @__PURE__ */ new Map(), u = 1, d = r.offset + 8, f = r.offset + r.size, p, m, h, g, _ = 1;
+		let i = ir.get(e.u32be(8)), a = [], o = [], s = [], c = [], l = /* @__PURE__ */ new Map(), u = 1, d = r.offset + 8, f = r.offset + r.size, p, m, h, g, _ = 1;
 		for (; d + 8 <= f;) {
 			let t = e.u32be(d);
 			if (t < 8 || d + t > f) break;
 			if (e.is(d + 4, "ispe")) {
 				if (t < 20) throw TypeError("Invalid HEIF");
 				let n = e.u32be(d + 12), r = e.u32be(d + 16);
-				u = ir(p, m);
+				u = or(p, m);
 				let i = {
 					height: r,
 					width: n
@@ -991,7 +992,7 @@ var nr = new Map(Object.keys({
 					offset: d,
 					size: t
 				};
-				l.set(_, e), sr(c, e);
+				l.set(_, e), lr(c, e);
 			} else if (e.is(d + 4, "irot")) {
 				let t = e.u8(d + 8) & 3;
 				p = t, (h ||= /* @__PURE__ */ new Map()).set(_, t);
@@ -1001,14 +1002,14 @@ var nr = new Map(Object.keys({
 			}
 			_++, d += t;
 		}
-		let v = ar(e, t, n, r), y = or(v), b = t && W(e, "pitm", t.offset + 12), x = b ? e.u8(b.offset + 8) === 0 ? e.u16be(b.offset + 12) : e.u32be(b.offset + 12) : void 0, S = x === void 0 ? void 0 : v?.get(x);
+		let v = sr(e, t, n, r), y = cr(v), b = t && U(e, "pitm", t.offset + 12), ee = b ? e.u8(b.offset + 8) === 0 ? e.u16be(b.offset + 12) : e.u32be(b.offset + 12) : void 0, x = ee === void 0 ? void 0 : v?.get(ee);
 		for (let t = 0; t < a.length; t++) {
-			let n = y(s[t]), r = n ? G(n, l) : c[t], i = o[t];
-			a[t] = r ? rr(e, r, i.width, i.height) ?? i : i;
+			let n = y(s[t]), r = n ? W(n, l) : c[t], i = o[t];
+			a[t] = r ? ar(e, r, i.width, i.height) ?? i : i;
 		}
-		if (S) {
-			let e = G(S, h), t = G(S, g);
-			(e !== void 0 || t !== void 0) && (u = ir(e, t));
+		if (x) {
+			let e = W(x, h), t = W(x, g);
+			(e !== void 0 || t !== void 0) && (u = or(e, t));
 		}
 		if (a.length === 0) throw TypeError("Invalid HEIF, no sizes found");
 		return {
@@ -1019,7 +1020,7 @@ var nr = new Map(Object.keys({
 			...a.length > 1 ? { images: a } : {}
 		};
 	}
-}, lr = 8, ur = 4, dr = 4, ei = new Map(Object.entries({
+}, dr = 8, ei = 4, ti = 4, ni = new Map(Object.entries({
 	ICON: 32,
 	"ICN#": 32,
 	"icm#": 16,
@@ -1054,19 +1055,19 @@ var nr = new Map(Object.keys({
 	ic09: 512,
 	ic14: 512,
 	ic10: 1024
-}).map(([e, t]) => [U(e), {
+}).map(([e, t]) => [H(e), {
 	size: t,
 	type: e
-}])), ti = {
+}])), ri = {
 	validate: (e) => e.is(0, "icns"),
 	calculate(e) {
-		let t = e.u32be(ur), n = lr, r = [];
+		let t = e.u32be(ei), n = dr, r = [];
 		for (; n < t && n < e.byteLength;) {
-			let t = n + dr;
+			let t = n + ti;
 			if (t + 4 > e.byteLength) throw TypeError("Invalid ICNS");
 			let i = e.u32be(t);
 			if (i < 8) throw TypeError("Invalid ICNS");
-			let a = ei.get(e.u32be(n));
+			let a = ni.get(e.u32be(n));
 			if (a === void 0) throw TypeError("Invalid ICNS, unsupported icon type");
 			r.push({
 				width: a.size,
@@ -1081,33 +1082,33 @@ var nr = new Map(Object.keys({
 			...r.length > 1 ? { images: r } : {}
 		};
 	}
-}, ni = {
+}, ii = {
 	validate: (e) => e.u32be(0) === 0xff4fff51,
 	calculate: (e) => ({
 		height: e.u32be(12),
 		width: e.u32be(8)
 	})
-}, ri = {
+}, ai = {
 	validate(e) {
 		if (!e.is(4, "jP  ")) return !1;
-		let t = W(e, "ftyp", 0);
+		let t = U(e, "ftyp", 0);
 		return t ? e.is(t.offset + 8, "jp2 ") : !1;
 	},
 	calculate(e) {
-		let t = W(e, "jp2h", 0), n = t && W(e, "ihdr", t.offset + 8);
+		let t = U(e, "jp2h", 0), n = t && U(e, "ihdr", t.offset + 8);
 		if (n) return {
 			height: e.u32be(n.offset + 8),
 			width: e.u32be(n.offset + 12)
 		};
 		throw TypeError("Unsupported JPEG 2000 format");
 	}
-}, ii = { ORIENTATION: 274 }, K = {
+}, oi = { ORIENTATION: 274 }, G = {
 	BYTE: 1,
 	ASCII: 2,
 	SHORT: 3,
 	LONG: 4,
 	RATIONAL: 5
-}, ai = (e, t = 0, n = Object.values(ii)) => {
+}, si = (e, t = 0, n = Object.values(oi)) => {
 	let r = e.is(t, "II");
 	if (!r && !e.is(t, "MM") || t + 8 > e.byteLength) return;
 	let i = e.getUint32(t + 4, r);
@@ -1119,13 +1120,13 @@ var nr = new Map(Object.keys({
 		let i = o + t * 12, a = e.getUint16(i, r);
 		if (!n.includes(a)) continue;
 		let c = e.getUint16(i + 2, r);
-		(c === K.SHORT || c === K.LONG) && e.getUint32(i + 4, r) === 1 && (s[a] = c === K.SHORT ? e.getUint16(i + 8, r) : e.getUint32(i + 8, r));
+		(c === G.SHORT || c === G.LONG) && e.getUint32(i + 4, r) === 1 && (s[a] = c === G.SHORT ? e.getUint16(i + 8, r) : e.getUint32(i + 8, r));
 	}
 	return {
 		byteOrder: r ? "little-endian" : "big-endian",
 		tags: s
 	};
-}, oi = (e, t = 0) => ai(e, t)?.tags[ii.ORIENTATION], si = new TextDecoder(), q = class e extends DataView {
+}, ci = (e, t = 0) => si(e, t)?.tags[oi.ORIENTATION], li = new TextDecoder(), K = class e extends DataView {
 	static from(t) {
 		return new e(t.buffer, t.byteOffset, t.length);
 	}
@@ -1134,7 +1135,7 @@ var nr = new Map(Object.keys({
 	}
 	utf8(e = 0, t = this.byteLength) {
 		let n = Math.max(0, Math.min(e, this.byteLength)), r = Math.max(0, Math.min(t, this.byteLength) - n);
-		return si.decode(new DataView(this.buffer, this.byteOffset + n, r));
+		return li.decode(new DataView(this.buffer, this.byteOffset + n, r));
 	}
 	hex(e = 0, t = this.byteLength) {
 		let n = "";
@@ -1176,12 +1177,12 @@ var nr = new Map(Object.keys({
 	u64le(e) {
 		return this.getBigUint64(e, !0);
 	}
-}, ci = "Exif", li = 2, ui = 6, di = 19789, ea = 18761;
-function ta(e, t, n) {
-	let r = new q(e.buffer, e.byteOffset + t + li, n - li), i = r.u16be(ui);
-	if (i === di || i === ea) return oi(r, ui);
+}, ui = "Exif", di = 2, ea = 6, ta = 19789, na = 18761;
+function ra(e, t, n) {
+	let r = new K(e.buffer, e.byteOffset + t + di, n - di), i = r.u16be(ea);
+	if (i === ta || i === na) return ci(r, ea);
 }
-var na = {
+var ia = {
 	validate: (e) => e.u16be(0) === 65496,
 	calculate(e) {
 		let t = e.byteLength >= 10 && e.u8(2) === 255 ? e.u8(3) : void 0;
@@ -1196,7 +1197,7 @@ var na = {
 			if (n + t + 9 > e.byteLength) throw TypeError("Invalid JPG, no size found");
 			if (e.u8(n + t) !== 255) n += 1;
 			else {
-				if (e.is(n + 2, ci) && (r = ta(e, n, t)), (i = e.u8(n + t + 1)) === 192 || i === 193 || i === 194) {
+				if (e.is(n + 2, ui) && (r = ra(e, n, t)), (i = e.u8(n + t + 1)) === 192 || i === 193 || i === 194) {
 					let i = e.u16be(n + t + 5), a = e.u16be(n + t + 7);
 					return r ? {
 						height: i,
@@ -1212,7 +1213,7 @@ var na = {
 		}
 		throw TypeError("Invalid JPG, no size found");
 	}
-}, ra = class {
+}, aa = class {
 	input;
 	endianness;
 	byteOffset = 2;
@@ -1238,7 +1239,7 @@ var na = {
 	}
 };
 // node_modules/image-size/dist/esm/types/jxl-stream.js
-function ia(e, t) {
+function oa(e, t) {
 	if (t) return 8 * (1 + e.getBits(5));
 	let n = [
 		9,
@@ -1248,8 +1249,8 @@ function ia(e, t) {
 	][e.getBits(2)];
 	return 1 + e.getBits(n);
 }
-function aa(e, t, n, r) {
-	return t && n === 0 ? 8 * (1 + e.getBits(5)) : n === 0 ? ia(e, !1) : Math.floor(r * [
+function sa(e, t, n, r) {
+	return t && n === 0 ? 8 * (1 + e.getBits(5)) : n === 0 ? oa(e, !1) : Math.floor(r * [
 		1,
 		1.2,
 		4 / 3,
@@ -1259,62 +1260,62 @@ function aa(e, t, n, r) {
 		2
 	][n - 1]);
 }
-var oa = {
+var ca = {
 	validate: (e) => e.u8(0) === 255 && e.u8(1) === 10,
 	calculate(e) {
-		let t = new ra(e.bytes(), "little-endian"), n = t.getBits(1) === 1, r = ia(t, n);
+		let t = new aa(e.bytes(), "little-endian"), n = t.getBits(1) === 1, r = oa(t, n);
 		return {
-			width: aa(t, n, t.getBits(3), r),
+			width: sa(t, n, t.getBits(3), r),
 			height: r
 		};
 	}
-}, sa = 16;
-function ca(e) {
+}, la = 16;
+function ua(e) {
 	let t, n = 0, r = 0;
 	for (; r < e.byteLength;) {
-		let i = W(e, "jxlp", r);
+		let i = U(e, "jxlp", r);
 		if (!i) break;
 		if (i.size < 12) throw TypeError("Invalid JXL");
-		t ??= new Uint8Array(sa);
+		t ??= new Uint8Array(la);
 		let a = Math.min(i.size - 12, t.length - n);
-		if (t.set(new Uint8Array(e.buffer, e.byteOffset + i.offset + 12, a), n), (n += a) === sa) break;
+		if (t.set(new Uint8Array(e.buffer, e.byteOffset + i.offset + 12, a), n), (n += a) === la) break;
 		r = i.offset + i.size;
 	}
 	if (t) return t.subarray(0, n);
 }
-var la = {
+var da = {
 	validate(e) {
 		if (!e.is(4, "JXL ")) return !1;
-		let t = W(e, "ftyp", 0);
+		let t = U(e, "ftyp", 0);
 		return t ? e.is(t.offset + 8, "jxl ") : !1;
 	},
 	calculate(e) {
 		let t = function(e) {
-			let t = W(e, "jxlc", 0);
+			let t = U(e, "jxlc", 0);
 			return t ? function(e, t, n) {
 				return new Uint8Array(e.buffer.slice(e.byteOffset + t, e.byteOffset + n));
-			}(e, t.offset + 8, t.offset + t.size) : ca(e);
+			}(e, t.offset + 8, t.offset + t.size) : ua(e);
 		}(e);
-		if (t) return oa.calculate(q.from(t));
+		if (t) return ca.calculate(K.from(t));
 		throw TypeError("Invalid JXL");
 	}
-}, ua = {
+}, eo = {
 	WIDTH: 48256,
 	HEIGHT: 48257
-}, da = 12, eo = {
+}, to = 12, no = {
 	validate: (e) => e.u32be(0) === 0x4949bc01,
 	calculate(e) {
 		let t = e.u32le(4), n = e.u16le(t), r = 0, i = 0;
 		for (let a = 0; a < n; a++) {
-			let n = t + 2 + a * da, o = e.u16le(n);
-			o === ua.WIDTH ? r = e.u32le(n + 8) : o === ua.HEIGHT && (i = e.u32le(n + 8));
+			let n = t + 2 + a * to, o = e.u16le(n);
+			o === eo.WIDTH ? r = e.u32le(n + 8) : o === eo.HEIGHT && (i = e.u32le(n + 8));
 		}
 		return {
 			width: r,
 			height: i
 		};
 	}
-}, to = {
+}, ro = {
 	validate: (e) => e.is(1, "KTX 11") || e.is(1, "KTX 20"),
 	calculate: (e) => {
 		let t = e.u8(5) === 49 ? "ktx" : "ktx2", n = t === "ktx" ? 36 : 20;
@@ -1324,37 +1325,37 @@ var la = {
 			type: t
 		};
 	}
-}, no = "PNG\r\n\n", ro = "IHDR", io = "eXIf", ao = "CgBI";
-function oo(e) {
+}, io = "PNG\r\n\n", ao = "IHDR", oo = "eXIf", so = "CgBI";
+function co(e) {
 	let t = 8;
 	for (; t + 8 < e.byteLength;) {
 		let n = e.u32be(t);
-		if (e.is(t + 4, io)) return t + 8;
+		if (e.is(t + 4, oo)) return t + 8;
 		if (e.is(t + 4, "IDAT") || e.is(t + 4, "IEND")) return;
 		t += 12 + n;
 	}
 }
-var so = {
+var lo = {
 	validate(e) {
-		if (e.is(1, no)) {
-			if (!(e.is(12, ao) ? e.is(28, ro) : e.is(12, ro))) throw TypeError("Invalid PNG");
+		if (e.is(1, io)) {
+			if (!(e.is(12, so) ? e.is(28, ao) : e.is(12, ao))) throw TypeError("Invalid PNG");
 			return !0;
 		}
 		return !1;
 	},
 	calculate(e) {
-		if (e.is(12, ao)) return {
+		if (e.is(12, so)) return {
 			height: e.u32be(36),
 			width: e.u32be(32)
 		};
-		let t = oo(e), n = t ? oi(e, t) : void 0;
+		let t = co(e), n = t ? ci(e, t) : void 0;
 		return {
 			height: e.u32be(20),
 			...n ? { orientation: n } : {},
 			width: e.u32be(16)
 		};
 	}
-}, co = new Map(Object.entries({
+}, uo = new Map(Object.entries({
 	P1: "pbm/ascii",
 	P2: "pgm/ascii",
 	P3: "ppm/ascii",
@@ -1363,12 +1364,12 @@ var so = {
 	P6: "ppm",
 	P7: "pam",
 	PF: "pfm"
-}).map(([e, t]) => [e.charCodeAt(0) * 256 + e.charCodeAt(1), t])), lo = (e) => e.byteLength < 2 ? -1 : e.u8(0) * 256 + e.u8(1), uo = 16, es = (e) => e === 32 || e === 9 || e === 10 || e === 13, ts = (e) => e === 10 || e === 13, ns = {
+}).map(([e, t]) => [e.charCodeAt(0) * 256 + e.charCodeAt(1), t])), es = (e) => e.byteLength < 2 ? -1 : e.u8(0) * 256 + e.u8(1), ts = 16, ns = (e) => e === 32 || e === 9 || e === 10 || e === 13, rs = (e) => e === 10 || e === 13, is = {
 	default: (e) => {
 		let t = [], n = "", r = !1;
 		for (let i = 2; i < e.byteLength && t.length < 2; i++) {
 			let a = e.u8(i);
-			r ? r = !ts(a) : a === 35 ? r = !0 : es(a) ? n &&= (t.push(n), "") : n += String.fromCharCode(a);
+			r ? r = !rs(a) : a === 35 ? r = !0 : ns(a) ? n &&= (t.push(n), "") : n += String.fromCharCode(a);
 		}
 		if (n && t.length < 2 && t.push(n), t.length < 2) throw TypeError("Invalid PNM");
 		return {
@@ -1380,7 +1381,7 @@ var so = {
 		let t = {}, n = "", r = !1;
 		for (let i = 0; i < e.byteLength && !(t.height && t.width); i++) {
 			let a = e.u8(i);
-			if (!ts(a)) n.length < uo ? n += String.fromCharCode(a) : r = !0;
+			if (!rs(a)) n.length < ts ? n += String.fromCharCode(a) : r = !0;
 			else {
 				if (n && !r) {
 					let [e, r] = n.split(" ");
@@ -1395,60 +1396,60 @@ var so = {
 		};
 		throw TypeError("Invalid PAM");
 	}
-}, rs = {
-	validate: (e) => co.has(lo(e)),
+}, as = {
+	validate: (e) => uo.has(es(e)),
 	calculate(e) {
-		let t = co.get(lo(e));
-		return (t && ns[t] || ns.default)(e);
+		let t = uo.get(es(e));
+		return (t && is[t] || is.default)(e);
 	}
-}, is = {
+}, os = {
 	validate: (e) => e.is(0, "8BPS"),
 	calculate: (e) => ({
 		height: e.u32be(14),
 		width: e.u32be(18)
 	})
-}, as = /<svg\s([^>"']|"[^"]*"|'[^']*')*>/, J = {
+}, ss = /<svg\s([^>"']|"[^"]*"|'[^']*')*>/, q = {
 	height: /\sheight=(['"])([^%]+?)\1/,
-	root: as,
+	root: ss,
 	viewbox: /\sviewBox=(['"])(.+?)\1/i,
 	width: /\swidth=(['"])([^%]+?)\1/
-}, Y = 2.54, os = {
+}, J = 2.54, cs = {
 	in: 96,
-	cm: 96 / Y,
+	cm: 96 / J,
 	em: 16,
 	ex: 8,
-	m: 96 / Y * 100,
-	mm: 96 / Y / 10,
+	m: 96 / J * 100,
+	mm: 96 / J / 10,
 	pc: 96 / 72 / 12,
 	pt: 96 / 72,
 	px: 1
-}, ss = RegExp(`^([0-9.]+(?:e\\d+)?)(${Object.keys(os).join("|")})?$`);
-function X(e) {
-	let t = ss.exec(e);
+}, ls = RegExp(`^([0-9.]+(?:e\\d+)?)(${Object.keys(cs).join("|")})?$`);
+function Y(e) {
+	let t = ls.exec(e);
 	if (!t) return;
-	let n = Number(t[1]) * (os[t[2]] || 1);
+	let n = Number(t[1]) * (cs[t[2]] || 1);
 	return Number.isFinite(n) ? Math.round(n) : void 0;
 }
-function cs(e) {
-	let t = e.match(J.width), n = e.match(J.height), r = e.match(J.viewbox);
+function us(e) {
+	let t = e.match(q.width), n = e.match(q.height), r = e.match(q.viewbox);
 	return {
-		height: n && X(n[2]),
+		height: n && Y(n[2]),
 		viewbox: r && function(e) {
 			let t = e.trim().split(/[\s,]+/);
 			return {
-				height: X(t[3]),
-				width: X(t[2])
+				height: Y(t[3]),
+				width: Y(t[2])
 			};
 		}(r[2]),
-		width: t && X(t[2])
+		width: t && Y(t[2])
 	};
 }
-var ls = {
-	validate: (e) => as.test(e.utf8(0, 1e3)),
+var ds = {
+	validate: (e) => ss.test(e.utf8(0, 1e3)),
 	calculate(e) {
-		let t = e.utf8().match(J.root);
+		let t = e.utf8().match(q.root);
 		if (t) {
-			let e = cs(t[0]);
+			let e = us(t[0]);
 			if (e.width && e.height) return function(e) {
 				return {
 					height: e.height,
@@ -1471,27 +1472,27 @@ var ls = {
 		}
 		throw TypeError("Invalid SVG");
 	}
-}, us = /* @__PURE__ */ new Set([
+}, ec = /* @__PURE__ */ new Set([
 	1,
 	2,
 	3,
 	9,
 	10,
 	11
-]), ds = /* @__PURE__ */ new Set([1, 9]), ec = /* @__PURE__ */ new Set([
+]), tc = /* @__PURE__ */ new Set([1, 9]), nc = /* @__PURE__ */ new Set([
 	8,
 	15,
 	16,
 	24,
 	32
-]), tc = (e) => e <= 1, nc = (e) => us.has(e), rc = (e) => ds.has(e), ic = (e, t) => t === (e === 1), ac = (e) => e.u16le(3) !== 0 || e.u16le(5) !== 0 || e.u8(7) !== 0, oc = (e) => ec.has(e), sc = {
+]), rc = (e) => e <= 1, ic = (e) => ec.has(e), ac = (e) => tc.has(e), oc = (e, t) => t === (e === 1), sc = (e) => e.u16le(3) !== 0 || e.u16le(5) !== 0 || e.u8(7) !== 0, cc = (e) => nc.has(e), lc = {
 	validate(e) {
 		let t = e.u8(1);
-		if (!tc(t)) return !1;
+		if (!rc(t)) return !1;
 		let n = e.u8(2);
-		if (!nc(n)) return !1;
-		let r = rc(n);
-		return !ic(t, r) || !r && ac(e) ? !1 : oc(e.u8(16));
+		if (!ic(n)) return !1;
+		let r = ac(n);
+		return !oc(t, r) || !r && sc(e) ? !1 : cc(e.u8(16));
 	},
 	calculate(e) {
 		return {
@@ -1499,7 +1500,7 @@ var ls = {
 			width: e.u16le(12)
 		};
 	}
-}, Z = {
+}, X = {
 	TAG: {
 		WIDTH: 256,
 		HEIGHT: 257,
@@ -1520,11 +1521,11 @@ var ls = {
 		BIG: 8
 	}
 };
-function cc(e, t, n, r) {
+function uc(e, t, n, r) {
 	switch (t) {
-		case Z.TYPE.SHORT: return e.getUint16(n, r);
-		case Z.TYPE.LONG: return e.getUint32(n, r);
-		case Z.TYPE.LONG8: {
+		case X.TYPE.SHORT: return e.getUint16(n, r);
+		case X.TYPE.LONG: return e.getUint32(n, r);
+		case X.TYPE.LONG8: {
 			let t = Number(e.getBigUint64(n, r));
 			if (t > 2 ** 53 - 1) throw TypeError("Invalid Tiff. Value too large");
 			return t;
@@ -1532,50 +1533,50 @@ function cc(e, t, n, r) {
 		default: return 0;
 	}
 }
-function lc(e, t, { isBigEndian: n, isBigTiff: r }) {
-	let i = {}, a = r ? Z.ENTRY_SIZE.BIG : Z.ENTRY_SIZE.STANDARD, o = r ? 12 : 8, s = !n;
+function dc(e, t, { isBigEndian: n, isBigTiff: r }) {
+	let i = {}, a = r ? X.ENTRY_SIZE.BIG : X.ENTRY_SIZE.STANDARD, o = r ? 12 : 8, s = !n;
 	for (let n = t; n + a < e.byteLength; n += a) {
 		let t = e.getUint16(n, s), a = e.getUint16(n + 2, s), c = r ? Number(e.getBigUint64(n + 4, s)) : e.getUint32(n + 4, s);
 		if (t === 0) break;
-		c === 1 && (a === Z.TYPE.SHORT || a === Z.TYPE.LONG || r && a === Z.TYPE.LONG8) && (i[t] = cc(e, a, n + o, s));
+		c === 1 && (a === X.TYPE.SHORT || a === X.TYPE.LONG || r && a === X.TYPE.LONG8) && (i[t] = uc(e, a, n + o, s));
 	}
 	return i;
 }
-var uc = /* @__PURE__ */ new Set([
+var el = /* @__PURE__ */ new Set([
 	0x49492a00,
 	0x4d4d002a,
 	0x49492b00,
 	0x4d4d002b
 ]);
-function dc(e) {
+function tl(e) {
 	return {
 		height: 1 + ((e.u8(24) & 15) << 10 | e.u8(23) << 2 | (e.u8(22) & 192) >> 6),
 		width: 1 + ((e.u8(22) & 63) << 8 | e.u8(21))
 	};
 }
 // node_modules/image-size/dist/esm/types/index.js
-var el = /* @__PURE__ */ new Map([
-	["bmp", en],
-	["cur", ln],
-	["dds", un],
-	["gif", dn],
-	["heif", cr],
-	["icns", ti],
-	["ico", sn],
-	["j2c", ni],
-	["jp2", ri],
-	["jpg", na],
-	["jxl", la],
-	["jxl-stream", oa],
-	["jxr", eo],
-	["ktx", to],
-	["png", so],
-	["pnm", rs],
-	["psd", is],
-	["svg", ls],
-	["tga", sc],
+var Z = /* @__PURE__ */ new Map([
+	["bmp", nn],
+	["cur", dn],
+	["dds", er],
+	["gif", tr],
+	["heif", ur],
+	["icns", ri],
+	["ico", ln],
+	["j2c", ii],
+	["jp2", ai],
+	["jpg", ia],
+	["jxl", da],
+	["jxl-stream", ca],
+	["jxr", no],
+	["ktx", ro],
+	["png", lo],
+	["pnm", as],
+	["psd", os],
+	["svg", ds],
+	["tga", lc],
 	["tiff", {
-		validate: (e) => uc.has(e.u32be(0)),
+		validate: (e) => el.has(e.u32be(0)),
 		calculate(e) {
 			var t = e.is(0, "MM");
 			let n = {
@@ -1586,12 +1587,12 @@ var el = /* @__PURE__ */ new Map([
 				let n = !t, r = e.getUint16(4, n), i = e.getUint16(6, n);
 				if (r !== 8 || i !== 0) throw TypeError("Invalid BigTIFF header");
 			}(e, n.isBigEndian);
-			let r = n.isBigTiff ? Z.COUNT_SIZE.BIG : Z.COUNT_SIZE.STANDARD, i = !n.isBigEndian, a = lc(e, (n.isBigTiff ? Number(e.getBigUint64(8, i)) : e.getUint32(4, i)) + r, n), o = {
-				height: a[Z.TAG.HEIGHT],
-				width: a[Z.TAG.WIDTH],
+			let r = n.isBigTiff ? X.COUNT_SIZE.BIG : X.COUNT_SIZE.STANDARD, i = !n.isBigEndian, a = dc(e, (n.isBigTiff ? Number(e.getBigUint64(8, i)) : e.getUint32(4, i)) + r, n), o = {
+				height: a[X.TAG.HEIGHT],
+				width: a[X.TAG.WIDTH],
 				type: n.isBigTiff ? "bigtiff" : "tiff"
 			};
-			if (a[Z.TAG.COMPRESSION] && (o.compression = a[Z.TAG.COMPRESSION]), a[Z.TAG.ORIENTATION] && (o.orientation = a[Z.TAG.ORIENTATION]), !o.width || !o.height) throw TypeError("Invalid Tiff. Missing tags");
+			if (a[X.TAG.COMPRESSION] && (o.compression = a[X.TAG.COMPRESSION]), a[X.TAG.ORIENTATION] && (o.orientation = a[X.TAG.ORIENTATION]), !o.width || !o.height) throw TypeError("Invalid Tiff. Missing tags");
 			return o;
 		}
 	}],
@@ -1615,11 +1616,11 @@ var el = /* @__PURE__ */ new Map([
 				width: e.i16le(26) & 16383
 			};
 			let t = e.u8(23) !== 157 || e.u8(24) !== 1 || e.u8(25) !== 42;
-			if (e.is(12, "VP8L") && t) return dc(e);
+			if (e.is(12, "VP8L") && t) return tl(e);
 			throw TypeError("Invalid WebP");
 		}
 	}]
-]), tl = Array.from(el.keys()), nl = /* @__PURE__ */ new Map([
+]), nl = Array.from(Z.keys()), rl = /* @__PURE__ */ new Map([
 	[0, [
 		"cur",
 		"heif",
@@ -1646,26 +1647,26 @@ var el = /* @__PURE__ */ new Map([
 		"jxl-stream"
 	]]
 ]);
-function rl(e) {
-	let t = e.byteLength > 0 ? e.u8(0) : -1, n = nl.get(t), r = (t) => {
+function il(e) {
+	let t = e.byteLength > 0 ? e.u8(0) : -1, n = rl.get(t), r = (t) => {
 		try {
-			return !!el.get(t)?.validate(e);
+			return !!Z.get(t)?.validate(e);
 		} catch (e) {
 			if (e instanceof RangeError) return !1;
 			throw e;
 		}
 	};
-	return n?.find(r) || tl.find(r);
+	return n?.find(r) || nl.find(r);
 }
 // node_modules/image-size/dist/esm/lookup.js
-var il = { disabledTypes: [] };
-function al(e) {
-	let t = q.from(e), n = rl(t);
+var al = { disabledTypes: [] };
+function ol(e) {
+	let t = K.from(e), n = il(t);
 	if (n !== void 0) {
-		if (il.disabledTypes.indexOf(n) > -1) throw TypeError(`disabled file type: ${n}`);
+		if (al.disabledTypes.indexOf(n) > -1) throw TypeError(`disabled file type: ${n}`);
 		let e;
 		try {
-			e = el.get(n)?.calculate(t);
+			e = Z.get(n)?.calculate(t);
 		} catch (e) {
 			throw e instanceof RangeError ? TypeError(`Invalid ${n}, input is truncated`) : e;
 		}
@@ -1680,14 +1681,14 @@ function al(e) {
 	throw TypeError(`unsupported file type: ${n}`);
 }
 // src/card.ts
-var ol = "\n*{box-sizing:border-box}\nbody{margin:0;width:720px;padding:24px;background:#e8eff5;color:#122133;font:21px/1.55 \"Noto Sans CJK SC\",\"Microsoft YaHei\",Arial,sans-serif;overflow-wrap:anywhere}\nmain{background:white;border-radius:22px;overflow:hidden;box-shadow:0 4px 16px #1a40620e}\nheader, .author, .metrics, .who, .gallery, .source{display:flex;align-items:center}\nheader{gap:13px;font-size:17px;font-weight:600;padding:19px 28px 17px;border-bottom:1px solid #e7edf2}\nheader svg{width:24px;height:24px}\n#page{margin-left:auto;font-size:15px;font-weight:500;color:#597087;font-variant-numeric:tabular-nums}\n#window{overflow:hidden}\n#flow{padding:0 28px}\narticle{padding:24px 0}\narticle + article{border-top:1px solid #dbe4ee}\n.author{gap:14px;margin-bottom:17px}\n.avatar{background:#e8f3fc;color:#1478b7;flex:none;width:54px;height:54px;display:grid;place-items:center;border-radius:50%;overflow:hidden;font-size:24px;font-weight:bold}\n.avatar img{width:100%;height:100%;object-fit:cover}\n.who{font-weight:700;gap:6px;line-height:1.35}\n.who svg{width:19px;height:19px;flex:none}\nsmall,.meta,.source,.reply,figcaption{color:#597087;font-size:16px;line-height:1.55}\n.tag{margin-left:auto;flex:none;color:#0775ba;background:#edf7ff;padding:4px 11px;border-radius:20px;font-size:15px;font-weight:600}\n.reply{color:#087dbe;margin:-4px 0 10px}\np{margin:0;white-space:pre-wrap;min-height:1.55em;line-height:1.6}\np+p{margin-top:10px}\n.title,.heading{font-size:29px;font-weight:700;margin:16px 0 10px;line-height:1.45}\n.heading{font-size:24px}\n.aside,.code{color:#344e68;background:#f3f7fb;border-radius:12px;font-size:18px;padding:12px 16px;margin:14px 0}\n.code{font-family:monospace}\n.gallery{gap:9px;margin:12px 0;align-items:stretch}\nfigure{margin:0;flex:1;min-width:0;position:relative;border-radius:14px;border:1px solid #e6ecf2;overflow:hidden;background:#f6f8fa;display:grid;place-items:center}\nfigure img{width:100%;height:auto;max-height:1160px;object-fit:contain;display:block}\nfigure span{position:absolute;bottom:10px;left:10px;color:white;background:#102334ce;border-radius:7px;padding:3px 9px;font-size:15px}\nfigcaption{margin:8px 0}\nblockquote{margin:16px 0 0;padding:0 18px;border:1px solid #dbe4ee;border-radius:16px;font-size:19px}\nblockquote article{padding:16px 0}\nblockquote .avatar{width:40px;height:40px}\n.metrics{flex-wrap:wrap;gap:5px 16px;font-size:15px;color:#52667a;margin-top:16px;padding-top:12px;border-top:1px solid #edf1f5}\n.metrics span{white-space:nowrap}\n.metrics b{color:#142a40;font-size:16px;font-weight:600;margin-right:4px}\n.source{margin-top:9px;color:#137bb9;font-size:15px}\n.missing{padding:16px 0 0;font-size:16px;color:#60758a}\n", Q = (e) => e.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"), sl = "<svg viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"10\" fill=\"#168cd8\"/><path d=\"m5 10 3.5 3.5L15 6.5\" stroke=\"white\" stroke-width=\"2.2\" fill=\"none\"/></svg>", cl = "<svg viewBox=\"0 0 24 24\"><path d=\"M2 2h6l14 20h-6zM2 22l8.3-9.6M13.7 10 21 2\" fill=\"none\" stroke=\"#121c28\" stroke-width=\"2\"/></svg>";
-function ll(e, t) {
+var sl = "\n*{box-sizing:border-box}\nbody{margin:0;width:720px;padding:24px;background:#e8eff5;color:#122133;font:21px/1.55 \"Noto Sans CJK SC\",\"Microsoft YaHei\",Arial,sans-serif;overflow-wrap:anywhere}\nmain{background:white;border-radius:22px;overflow:hidden;box-shadow:0 4px 16px #1a40620e}\nheader, .author, .metrics, .who, .gallery, .source{display:flex;align-items:center}\nheader{gap:13px;font-size:17px;font-weight:600;padding:19px 28px 17px;border-bottom:1px solid #e7edf2}\nheader svg{width:24px;height:24px}\n#flow{padding:0 28px}\narticle{padding:24px 0}\narticle + article{border-top:1px solid #dbe4ee}\n.author{gap:14px;margin-bottom:17px}\n.avatar{background:#e8f3fc;color:#1478b7;flex:none;width:54px;height:54px;display:grid;place-items:center;border-radius:50%;overflow:hidden;font-size:24px;font-weight:bold}\n.avatar img{width:100%;height:100%;object-fit:cover}\n.who{font-weight:700;gap:6px;line-height:1.35}\n.who svg{width:19px;height:19px;flex:none}\nsmall,.meta,.source,.reply,figcaption{color:#597087;font-size:16px;line-height:1.55}\n.tag{margin-left:auto;flex:none;color:#0775ba;background:#edf7ff;padding:4px 11px;border-radius:20px;font-size:15px;font-weight:600}\n.reply{color:#087dbe;margin:-4px 0 10px}\np{margin:0;white-space:pre-wrap;min-height:1.55em;line-height:1.6}\np+p{margin-top:10px}\n.title,.heading{font-size:29px;font-weight:700;margin:16px 0 10px;line-height:1.45}\n.heading{font-size:24px}\n.aside,.code{color:#344e68;background:#f3f7fb;border-radius:12px;font-size:18px;padding:12px 16px;margin:14px 0}\n.code{font-family:monospace}\n.gallery{gap:9px;margin:12px 0;align-items:stretch}\nfigure{margin:0;flex:1;min-width:0;position:relative;border-radius:14px;border:1px solid #e6ecf2;overflow:hidden;background:#f6f8fa;display:grid;place-items:center}\nfigure img{width:100%;height:auto;max-height:1160px;object-fit:contain;display:block}\nfigure span{position:absolute;bottom:10px;left:10px;color:white;background:#102334ce;border-radius:7px;padding:3px 9px;font-size:15px}\nfigcaption{margin:8px 0}\nblockquote{margin:16px 0 0;padding:0 18px;border:1px solid #dbe4ee;border-radius:16px;font-size:19px}\nblockquote article{padding:16px 0}\nblockquote .avatar{width:40px;height:40px}\n.metrics{flex-wrap:wrap;gap:5px 16px;font-size:15px;color:#52667a;margin-top:16px;padding-top:12px;border-top:1px solid #edf1f5}\n.metrics span{white-space:nowrap}\n.metrics b{color:#142a40;font-size:16px;font-weight:600;margin-right:4px}\n.source{margin-top:9px;color:#137bb9;font-size:15px}\n.missing{padding:16px 0 0;font-size:16px;color:#60758a}\n", Q = (e) => e.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;"), cl = "<svg viewBox=\"0 0 20 20\"><circle cx=\"10\" cy=\"10\" r=\"10\" fill=\"#168cd8\"/><path d=\"m5 10 3.5 3.5L15 6.5\" stroke=\"white\" stroke-width=\"2.2\" fill=\"none\"/></svg>", ll = "<svg viewBox=\"0 0 24 24\"><path d=\"M2 2h6l14 20h-6zM2 22l8.3-9.6M13.7 10 21 2\" fill=\"none\" stroke=\"#121c28\" stroke-width=\"2\"/></svg>";
+function ul(e, t) {
 	function n(e) {
 		if ("text" in e) return `<p dir="auto" class="${e.style ?? ""}">${Q(e.text)}</p>`;
 		let n = "";
 		for (let r = 0; r < e.pictures.length; r += 2) {
 			let i = e.pictures.slice(r, r + 2);
-			n += "<div class=\"gallery atomic\">";
+			n += "<div class=\"gallery\">";
 			for (let e of i) {
 				let r = t.get(e.url);
 				r && (n += `<figure><img src="${r}">${e.label ? `<span>${Q(e.label)} · 预览</span>` : ""}</figure>`);
@@ -1702,38 +1703,49 @@ function ll(e, t) {
 	function r(e, i) {
 		let a = t.get(e.avatar ?? ""), o = e.name || e.handle || "X", s = Date.parse(e.date), c = Number.isFinite(s) ? new Date(s).toISOString().slice(0, 19).replace("T", " ") + " UTC" : Q(e.date);
 		return `<article>
-      <div class="author atomic">
+      <div class="author">
         <div class="avatar">${a ? `<img src="${a}">` : Q(Array.from(o)[0])}</div>
-        <div><div class="who">${Q(o)}${e.verified ? sl : ""}</div>
+        <div><div class="who">${Q(o)}${e.verified ? cl : ""}</div>
         <div class="meta">@${Q(e.handle)} · ${c}</div></div>
         ${i ? `<div class="tag">${i}</div>` : ""}
       </div>
-      ${e.replyingTo ? `<div class="reply atomic">回复 @${Q(e.replyingTo)}</div>` : ""}
+      ${e.replyingTo ? `<div class="reply">回复 @${Q(e.replyingTo)}</div>` : ""}
       ${e.blocks.map(n).join("")}
       ${e.quote ? `<blockquote>${r(e.quote, "引用")}</blockquote>` : ""}
-      <div class="atomic">
         ${e.stats.length ? `<div class="metrics">${e.stats.map(([e, t]) => `<span><b>${Q(t)}</b>${Q(e)}</span>`).join("")}</div>` : ""}
         <div class="source">x.com/${Q(e.handle || "i")}/status/${e.id}</div>
-      </div>
     </article>`;
 	}
 	let i = e.posts.length;
 	return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
-  <style>${ol}</style></head><body><main>
-  <header>${cl}${i > 1 ? "回复链 · " + i + " 帖" : "帖子详情"}<div id="page"></div></header>
-  <div id="window"><div id="flow">
-  ${e.missing ? `<div class="missing atomic">更早的上文未展开 · x.com/i/status/${e.missing}</div>` : ""}
+  <style>${sl}</style></head><body><main>
+  <header>${ll}${i > 1 ? "回复链 · " + i + " 帖" : "帖子详情"}</header>
+  <div id="flow">
+  ${e.missing ? `<div class="missing">更早的上文未展开 · x.com/i/status/${e.missing}</div>` : ""}
   ${e.posts.map((e, t) => r(e, i === 1 ? "" : t === i - 1 ? "分享帖" : String(t + 1))).join("")}
-  </div></div></main></body></html>`;
+  </div></main></body></html>`;
 }
-var ul = "(async () => {\n  await document.fonts.ready\n  await Promise.all(Array.from(document.images, img => img.decode().catch(() => {\n    img.replaceWith(document.createTextNode(\"图片解码失败\"))\n  })))\n  const flow=document.querySelector(\"#flow\")\n  const base=flow.getBoundingClientRect().top\n  const breaks=[]\n  let bottom=0\n  for(const el of flow.querySelectorAll(\".atomic,p\")) {\n    const range=document.createRange()\n    range.selectNodeContents(el)\n    const lines=el.matches(\"p\") && el.textContent ? range.getClientRects() : [el.getBoundingClientRect()]\n    for (const rect of lines) {\n      const top=rect.top-base\n      if(top>bottom) breaks.push(Math.round((top+bottom)/2))\n      bottom=Math.max(bottom,rect.bottom-base)\n    }\n  }\n  const cuts=[0]\n  let start=0\n  while(flow.offsetHeight-start>1680) {\n    const end=breaks.findLast(y=>y<=start+1680)\n    if(!end || end<=start) throw Error(\"page overflow\")\n    cuts.push(end)\n    start=end\n  }\n  cuts.push(flow.offsetHeight)\n  window.showPage=i=>{\n    const box=document.querySelector(\"#window\")\n    box.style.height=(cuts[i+1]-cuts[i])+\"px\"\n    box.style.marginTop=i?\"18px\":\"0\"\n    box.style.marginBottom=i<cuts.length-2?\"18px\":\"0\"\n    flow.style.transform=\"translateY(-\"+cuts[i]+\"px)\"\n    document.querySelector(\"#page\").textContent=(i+1)+\" / \"+(cuts.length-1)\n    return document.body.offsetHeight\n  }\n  return cuts.length-1\n})()";
+var dl = "(async () => {\n  await document.fonts.ready\n  await Promise.all(Array.from(document.images, img => img.decode().catch(() => {\n    img.replaceWith(document.createTextNode(\"图片解码失败\"))\n  })))\n  return Math.ceil(document.body.getBoundingClientRect().height)\n})()";
+// src/size.ts
+async function eu(e, t, n, r) {
+	let i = e / 720, a = Math.floor(Math.min(t, 32e3 / i, Math.sqrt(16e6 / i)));
+	for (; a > 0;) {
+		n.throwIfAborted();
+		let e = await r(a);
+		n.throwIfAborted();
+		let t = (e.length - e.indexOf(",") - 1) * 3 / 4 - (e.endsWith("==") ? 2 : +!!e.endsWith("="));
+		if (t <= 8388608) return e;
+		a = Math.floor(a * .9 * Math.sqrt(u / t));
+	}
+	throw new C("内容过长，无法生成符合附件大小限制的长图。");
+}
 // src/browser.ts
-async function* dl(e, t) {
+async function tu(e, t) {
 	t.throwIfAborted();
 	let n = await s(r(l(), "social-link-img-"));
 	try {
-		yield* eu(e, n, t);
+		return await nu(e, n, t);
 	} finally {
 		await c(n, {
 			force: !0,
@@ -1742,7 +1754,7 @@ async function* dl(e, t) {
 		});
 	}
 }
-async function* eu(t, n, r) {
+async function nu(t, n, r) {
 	let i = {};
 	for (let e of [
 		"PATH",
@@ -1775,11 +1787,11 @@ async function* eu(t, n, r) {
 			"pipe"
 		],
 		env: i
-	}), c, l = new Promise((e) => s.once("close", () => e())), u = () => {}, d = () => u(new w("无法渲染卡片，请检查 Chromium 和字体安装。")), f = () => {
+	}), c, l = new Promise((e) => s.once("close", () => e())), u = () => {}, d = () => u(new C("无法渲染卡片，请检查 Chromium 和字体安装。")), f = () => {
 		u(r.reason), s.kill();
 	};
 	s.on("error", (e) => {
-		e.code === "ENOENT" ? u(new w("未找到 Chromium。")) : d();
+		e.code === "ENOENT" ? u(new C("未找到 Chromium。")) : d();
 	}), s.on("exit", d), r.addEventListener("abort", f, { once: !0 });
 	try {
 		r.throwIfAborted();
@@ -1797,7 +1809,7 @@ async function* eu(t, n, r) {
 		});
 		let i = 0, a;
 		function o(e, t = {}) {
-			if (r.throwIfAborted(), n.readyState !== WebSocket.OPEN) throw new w("浏览器已关闭。");
+			if (r.throwIfAborted(), n.readyState !== WebSocket.OPEN) throw new C("浏览器已关闭。");
 			return new Promise((r, o) => {
 				u = o, n.onmessage = (e) => {
 					let t = JSON.parse(e.data);
@@ -1816,8 +1828,8 @@ async function* eu(t, n, r) {
 			flatten: !0
 		})).sessionId, await o("Emulation.setDeviceMetricsOverride", {
 			width: 720,
-			height: 1900,
-			deviceScaleFactor: 1.5,
+			height: 900,
+			deviceScaleFactor: 1,
 			mobile: !1
 		});
 		let { frameTree: f } = await o("Page.getFrameTree");
@@ -1825,30 +1837,30 @@ async function* eu(t, n, r) {
 			frameId: f.frame.id,
 			html: t
 		});
-		async function p(e) {
+		let p = await async function(e) {
 			let { result: t, exceptionDetails: n } = await o("Runtime.evaluate", {
 				expression: e,
 				returnByValue: !0,
 				awaitPromise: !0
 			});
-			if (n || !Number.isSafeInteger(t.value)) throw new w("卡片排版失败。");
+			if (n || !Number.isSafeInteger(t.value)) throw new C("卡片排版失败。");
 			return t.value;
-		}
-		let m = await p(ul);
-		for (let e = 0; e < m; e++) {
+		}(dl);
+		return await eu(p, 1080, r, async (e) => {
 			let { data: t } = await o("Page.captureScreenshot", {
 				format: "jpeg",
 				quality: 93,
+				captureBeyondViewport: !0,
 				clip: {
 					x: 0,
 					y: 0,
 					width: 720,
-					height: await p(`window.showPage(${e})`),
-					scale: 1
+					height: p,
+					scale: e / 720
 				}
 			});
-			yield "data:image/jpeg;base64," + t;
-		}
+			return "data:image/jpeg;base64," + t;
+		});
 	} finally {
 		r.removeEventListener("abort", f), c?.close(), s.exitCode === null && s.kill();
 		let e = setTimeout(() => s.kill("SIGKILL"), 1500);
@@ -1856,12 +1868,12 @@ async function* eu(t, n, r) {
 	}
 }
 // src/render.ts
-var tu, nu;
-function ru(o) {
+var ru, iu;
+function au(o) {
 	let s = n(i(import.meta.url)), c = e(r(s, "assets")) ? s : r(s, "..");
 	return new Uint8Array(a(t(r(c, "assets", o))));
 }
-var iu = [
+var ou = [
 	22,
 	33,
 	50,
@@ -1957,13 +1969,13 @@ var iu = [
 	28,
 	35,
 	56
-], au = (e) => e.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-function ou(e, t, n) {
+], su = (e) => e.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+function cu(e, t, n) {
 	let r = [];
 	for (let i of e.replaceAll("	", "    ").split(/\r?\n/)) {
 		let e = "", a = 0;
 		for (let o of i) {
-			let i = iu[o.codePointAt(0) - 32] ?? 100;
+			let i = ou[o.codePointAt(0) - 32] ?? 100;
 			(a + i) * n > t * 97 && (r.push(e), e = "", a = 0), e += o, a += i;
 		}
 		r.push(e);
@@ -1971,90 +1983,81 @@ function ou(e, t, n) {
 	return r;
 }
 function $(e, t, n, r, i) {
-	return `<text x="${e}" y="${t}" font-size="${r}" fill="${i}" xml:space="preserve">${au(n)}</text>`;
+	return `<text x="${e}" y="${t}" font-size="${r}" fill="${i}" xml:space="preserve">${su(n)}</text>`;
 }
-function su(e, t, n, r, i) {
+function lu(e, t, n, r, i) {
 	return `<image x="${t}" y="${n}" width="${r}" height="${i}" preserveAspectRatio="xMidYMid meet" xlink:href="${e}"/>`;
 }
-function cu(e, t) {
-	let n = [], r = 108, i = "", a = 52, o = "#112235", s = "#52677e", c = "#0878b7";
-	function l() {
-		n.push({
-			body: i,
-			height: r + 44
-		}), r = 108, i = "";
-	}
-	function u(e) {
-		r + e > 1730 && i && l();
-	}
-	function d(e, t = 22, n = o) {
+function uu(e, t) {
+	let n = 108, r = "", i = 52, a = "#112235", o = "#52677e", s = "#0878b7";
+	function c(e, t = 22, o = a) {
 		let s = Math.round(t * 1.55);
-		for (let o of ou(e, 668 - a, t)) u(s), i += $(a, r + t, o, t, n), r += s;
-		r += 9;
+		for (let a of cu(e, 668 - i, t)) r += $(i, n + t, a, t, o), n += s;
+		n += 9;
 	}
-	function f(e) {
-		let n = t.get(e.url), o = !1;
-		if (n && /^data:image\/(jpeg|png|gif);base64,/.test(n)) try {
-			let e = al(Buffer.from(n.slice(n.indexOf(",") + 1), "base64")), t = 668 - a;
+	function l(e) {
+		let a = t.get(e.url), s = !1;
+		if (a && /^data:image\/(jpeg|png|gif);base64,/.test(a)) try {
+			let e = ol(Buffer.from(a.slice(a.indexOf(",") + 1), "base64")), t = 668 - i;
 			if (e.height * e.width <= 2e7) {
-				let s = Math.min(1160, Math.max(1, Math.round(t * e.height / e.width)));
-				u(s), i += su(n, a, r, t, s), r += s + 10, o = !0;
+				let o = Math.min(1160, Math.max(1, Math.round(t * e.height / e.width)));
+				r += lu(a, i, n, t, o), n += o + 10, s = !0;
 			}
 		} catch {}
-		let c = [
+		let l = [
 			e.label ? e.label + " · 预览" : "",
-			o ? "" : "未能加载 " + e.url,
+			s ? "" : "未能加载 " + e.url,
 			e.alt
 		].filter(Boolean);
-		c.length && d(c.join(" · "), 17, s);
+		l.length && c(l.join(" · "), 17, o);
 	}
-	function p(e, n, l = 0) {
-		a = 52 + l * 22, u(140);
-		let m = t.get(e.avatar ?? ""), h = a;
-		i += m ? su(m, h, r, 52, 52) : `<circle cx="${h + 26}" cy="${r + 26}" r="26" fill="#eaf5fd"/>` + $(h + 15, r + 34, Array.from(e.name || e.handle || "X")[0], 22, c), a += 66, d([
-			n,
+	function u(e, d, f = 0) {
+		i = 52 + f * 22;
+		let p = t.get(e.avatar ?? ""), m = i;
+		r += p ? lu(p, m, n, 52, 52) : `<circle cx="${m + 26}" cy="${n + 26}" r="26" fill="#eaf5fd"/>` + $(m + 15, n + 34, Array.from(e.name || e.handle || "X")[0], 22, s), i += 66, c([
+			d,
 			e.name,
 			e.verified ? "✓" : ""
-		].filter(Boolean).join("  "), 22, o);
-		let g = Date.parse(e.date), _ = Number.isFinite(g) ? new Date(g).toISOString().slice(0, 19).replace("T", " ") + " UTC" : e.date;
-		d("@" + e.handle + "  ·  " + _, 16, s), a = h, e.replyingTo && d("回复 @" + e.replyingTo, 17, c);
-		for (let t of e.blocks) "pictures" in t ? t.pictures.forEach(f) : d(t.text, t.style === "heading" || t.style === "title" ? 27 : t.style === "aside" ? 18 : 22, t.style === "aside" ? s : o);
-		e.quote && p(e.quote, "引用", l + 1), a = h, u(73), e.stats.length && d(e.stats.map(([e, t]) => t + " " + e).join("    "), 16, s), d(`x.com/${e.handle || "i"}/status/${e.id}`, 16, c), i += `<path d="M${h} ${r}H668" stroke="#dce7ef"/>`, r += 22;
+		].filter(Boolean).join("  "), 22, a);
+		let h = Date.parse(e.date), g = Number.isFinite(h) ? new Date(h).toISOString().slice(0, 19).replace("T", " ") + " UTC" : e.date;
+		c("@" + e.handle + "  ·  " + g, 16, o), i = m, e.replyingTo && c("回复 @" + e.replyingTo, 17, s);
+		for (let t of e.blocks) "pictures" in t ? t.pictures.forEach(l) : c(t.text, t.style === "heading" || t.style === "title" ? 27 : t.style === "aside" ? 18 : 22, t.style === "aside" ? o : a);
+		e.quote && u(e.quote, "引用", f + 1), i = m, e.stats.length && c(e.stats.map(([e, t]) => t + " " + e).join("    "), 16, o), c(`x.com/${e.handle || "i"}/status/${e.id}`, 16, s), r += `<path d="M${m} ${n}H668" stroke="#dce7ef"/>`, n += 22;
 	}
-	return e.missing && d("更早的上文未展开 · x.com/i/status/" + e.missing, 17, s), e.posts.forEach((t, n) => p(t, e.posts.length === 1 ? "" : n === e.posts.length - 1 ? "分享帖" : String(n + 1))), i && l(), n.map(({ body: t, height: r }, i) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${r}" font-family="Noto Sans SC">
-    <rect width="720" height="${r}" fill="#e8eff5"/>
-    <rect x="24" y="24" width="672" height="${r - 48}" rx="22" fill="white"/>
+	e.missing && c("更早的上文未展开 · x.com/i/status/" + e.missing, 17, o), e.posts.forEach((t, n) => u(t, e.posts.length === 1 ? "" : n === e.posts.length - 1 ? "分享帖" : String(n + 1)));
+	let d = n + 44;
+	return {
+		svg: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${d}" font-family="Noto Sans SC">
+    <rect width="720" height="${d}" fill="#e8eff5"/>
+    <rect x="24" y="24" width="672" height="${d - 48}" rx="22" fill="white"/>
     <path d="M52 47h6l14 20h-6zM52 67l8-10M64 56l8-9" fill="none" stroke="#122133" stroke-width="2"/>
-    ${$(86, 64, e.posts.length > 1 ? "回复链 · " + e.posts.length + " 帖" : "帖子详情", 18, o)}
-    ${$(590, 64, i + 1 + " / " + n.length, 16, s)}
-    <path d="M24 86H696" stroke="#dce7ef"/>${t}</svg>`);
+    ${$(86, 64, e.posts.length > 1 ? "回复链 · " + e.posts.length + " 帖" : "帖子详情", 18, a)}
+    <path d="M24 86H696" stroke="#dce7ef"/>${r}</svg>`,
+		height: d
+	};
 }
-async function* lu(t, n, r) {
+async function du(t, n, r) {
 	if (r.throwIfAborted(), process.env.SOCIAL_LINK_CHROMIUM || [
 		"/usr/bin/chromium",
 		"/usr/bin/chromium-browser",
 		"/usr/bin/google-chrome",
 		"/usr/bin/chrome-headless-shell"
-	].some((t) => e(t))) {
-		let e = !1;
-		try {
-			for await (let i of dl(ll(t, n), r)) e = !0, yield i;
-			return;
-		} catch (t) {
-			if (e || r.aborted) throw t;
-		}
-	}
-	await (tu ??= lt(ru("resvg.wasm.gz"))), nu ??= ru("NotoSansSC.ttf.gz");
-	for (let e of cu(t, n)) {
+	].some((t) => e(t))) try {
+		return await tu(ul(t, n), r);
+	} catch {
 		r.throwIfAborted();
-		let t = new ut(e, {
+	}
+	await (ru ??= dt(au("resvg.wasm.gz"))), iu ??= au("NotoSansSC.ttf.gz");
+	let { svg: i, height: a } = uu(t, n);
+	return eu(a, 900, r, (e) => {
+		let t = new en(i, {
 			font: {
-				fontBuffers: [nu],
+				fontBuffers: [iu],
 				defaultFontFamily: "Noto Sans SC"
 			},
 			fitTo: {
 				mode: "width",
-				value: 900
+				value: e
 			}
 		}), n;
 		try {
@@ -2067,34 +2070,34 @@ async function* lu(t, n, r) {
 		} finally {
 			t.free();
 		}
-		yield "data:image/png;base64," + Buffer.from(n).toString("base64");
-	}
+		return "data:image/png;base64," + Buffer.from(n).toString("base64");
+	});
 }
 // src/index.ts
-function uu(e) {
+function ed(e) {
 	let t = e.segments?.map((e) => e.type === "text" ? e.text : " ").join("") ?? e.text, n = /* @__PURE__ */ new Map();
-	for (let [e, r] of t.matchAll(oe)) r && !n.has(r) && n.set(r, e.replace(/[.:?]+$/, ""));
+	for (let [e, r] of t.matchAll(ce)) r && !n.has(r) && n.set(r, e.replace(/[.:?]+$/, ""));
 	return n;
 }
-function du(e) {
-	return [...uu(e).keys()];
+function td(e) {
+	return [...ed(e).keys()];
 }
-function ed(e, t, n, r) {
+function nd(e, t, n, r) {
 	let i = String(e ?? "").trim();
 	if (!i) return t;
 	let a = Number(i);
 	if (!/^\d+$/.test(i) || a < 1 || a > n) throw Error(`${r}需填写 1 至 ${n} 的整数`);
 	return a;
 }
-var td = { setup(e) {
-	let { values: t } = e, n = ed(t.depth, 12, 40, "回复链最多显示帖数"), r = ed(t.maxLinks, 3, 10, "每条消息最多处理的链接数"), i = Promise.resolve();
+var rd = { setup(e) {
+	let { values: t } = e, n = nd(t.depth, 12, 40, "回复链最多显示帖数"), r = nd(t.maxLinks, 3, 10, "每条消息最多处理的链接数"), i = Promise.resolve();
 	e.action("test-render", async (t, n) => {
 		let r = AbortSignal.any([
 			e.signal,
 			n,
 			AbortSignal.timeout(15e3)
 		]), a = i.then(async () => {
-			let e = lu({ posts: [{
+			let e = await du({ posts: [{
 				id: "1",
 				handle: "test",
 				name: "渲染自检",
@@ -2102,36 +2105,30 @@ var td = { setup(e) {
 				date: "",
 				blocks: [{ text: "中文排版 · Pi Bot" }],
 				stats: []
-			}] }, /* @__PURE__ */ new Map(), r), t = 0, n = 0;
-			for await (let r of e) {
-				let e = Buffer.from(r.slice(r.indexOf(",") + 1), "base64");
-				if (!(e[0] === 255 && e[1] === 216 || e[0] === 137 && e[1] === 80)) throw new w("无效的卡片图片");
-				t++, n += e.length;
-			}
+			}] }, /* @__PURE__ */ new Map(), r), t = Buffer.from(e.slice(e.indexOf(",") + 1), "base64");
+			if (!(t[0] === 255 && t[1] === 216 || t[0] === 137 && t[1] === 80)) throw new C("无效的卡片图片");
 			return {
-				ok: t === 1 && n > 0,
-				pages: t,
-				bytes: n
+				ok: !0,
+				pages: 1,
+				bytes: t.length
 			};
 		});
 		return i = a.then(() => {}, () => {}), a;
 	}), e.on("bot.message", async (a, o) => {
-		let s = [...uu(a)].slice(0, r);
+		let s = [...ed(a)].slice(0, r);
 		if (!s.length) return;
 		let c = AbortSignal.any([e.signal, o.signal]), l = i.then(async () => {
 			for (let [r, i] of s) {
 				if (c.aborted) return;
 				let o = AbortSignal.any([c, AbortSignal.timeout(9e4)]);
 				try {
-					let s = await C(r, (n) => se(e.fetch, t, n, o, n === r ? i : void 0), n, o), c = await ce(e.fetch, s, o), l = 0;
-					for await (let e of lu(s, c, o)) {
-						o.throwIfAborted();
-						let t = e.startsWith("data:image/png") ? "png" : "jpg";
-						await a.reply([g.image(e, `x-${r}-${++l}.${t}`)], { quote: !0 });
-					}
+					let s = await re(r, (n) => le(e.fetch, t, n, o, n === r ? i : void 0), n, o), c = await du(s, await ue(e.fetch, s, o), o);
+					o.throwIfAborted();
+					let l = c.startsWith("data:image/png") ? "png" : "jpg";
+					await a.reply([_.image(c, `x-${r}.${l}`)], { quote: !0 });
 				} catch (e) {
 					if (c.aborted) return;
-					let t = e instanceof w ? e.message : o.aborted ? "处理超时。" : "获取或发送图片失败。";
+					let t = e instanceof C ? e.message : o.aborted ? "处理超时。" : "获取或发送图片失败。";
 					await a.reply("X 卡片 · " + t, { quote: !0 });
 				}
 			}
@@ -2139,4 +2136,4 @@ var td = { setup(e) {
 		i = l.catch(() => {}), await l;
 	}), e.dispose(() => i);
 } };
-export { td as default, du as links };
+export { rd as default, td as links };

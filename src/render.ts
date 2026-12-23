@@ -6,6 +6,7 @@ import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
 import { render } from "./browser"
 import { documentHTML } from "./card"
+import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
 
 let ready: Promise<void> | undefined
@@ -54,26 +55,16 @@ function label(x: number, y: number, text: string, size: number, color: string) 
 function bitmap(data: string, x: number, y: number, w: number, h: number) {
   return `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" xlink:href="${data}"/>`
 }
-export function paginate(thread: Thread, media: Map<string, string>) {
-  const pages: { body: string; height: number }[] = []
+export function svgCard(thread: Thread, media: Map<string, string>) {
   let y = 108,
     body = "",
     left = 52
   const ink = "#112235",
     muted = "#52677e",
     blue = "#0878b7"
-  function cut() {
-    pages.push({ body, height: y + 44 })
-    y = 108
-    body = ""
-  }
-  function reserve(height: number) {
-    if (y + height > 1730 && body) cut()
-  }
   function paragraph(text: string, size = 22, color = ink) {
     const lineHeight = Math.round(size * 1.55)
     for (const line of wrap(text, 668 - left, size)) {
-      reserve(lineHeight)
       body += label(left, y + size, line, size, color)
       y += lineHeight
     }
@@ -91,7 +82,6 @@ export function paginate(thread: Thread, media: Map<string, string>) {
             1160,
             Math.max(1, Math.round((width * dimensions.height) / dimensions.width)),
           )
-          reserve(height)
           body += bitmap(data, left, y, width, height)
           y += height + 10
           drawn = true
@@ -109,7 +99,6 @@ export function paginate(thread: Thread, media: Map<string, string>) {
   }
   function post(p: Post, tag: string, depth = 0) {
     left = 52 + depth * 22
-    reserve(140)
     const avatar = media.get(p.avatar ?? "")
     const x = left
     if (avatar) body += bitmap(avatar, x, y, 52, 52)
@@ -141,7 +130,6 @@ export function paginate(thread: Thread, media: Map<string, string>) {
     }
     if (p.quote) post(p.quote, "引用", depth + 1)
     left = x
-    reserve(73)
     if (p.stats.length) paragraph(p.stats.map(([k, v]) => v + " " + k).join("    "), 16, muted)
     paragraph(`x.com/${p.handle || "i"}/status/${p.id}`, 16, blue)
     body += `<path d="M${x} ${y}H668" stroke="#dce7ef"/>`
@@ -154,22 +142,17 @@ export function paginate(thread: Thread, media: Map<string, string>) {
       thread.posts.length === 1 ? "" : i === thread.posts.length - 1 ? "分享帖" : String(i + 1),
     ),
   )
-  if (body) cut()
-  return pages.map(
-    (
-      { body, height },
-      i,
-    ) => `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}" font-family="Noto Sans SC">
+  const height = y + 44
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="720" height="${height}" font-family="Noto Sans SC">
     <rect width="720" height="${height}" fill="#e8eff5"/>
     <rect x="24" y="24" width="672" height="${height - 48}" rx="22" fill="white"/>
     <path d="M52 47h6l14 20h-6zM52 67l8-10M64 56l8-9" fill="none" stroke="#122133" stroke-width="2"/>
     ${label(86, 64, thread.posts.length > 1 ? "回复链 · " + thread.posts.length + " 帖" : "帖子详情", 18, ink)}
-    ${label(590, 64, i + 1 + " / " + pages.length, 16, muted)}
-    <path d="M24 86H696" stroke="#dce7ef"/>${body}</svg>`,
-  )
+    <path d="M24 86H696" stroke="#dce7ef"/>${body}</svg>`
+  return { svg, height }
 }
 
-export async function* cards(thread: Thread, media: Map<string, string>, signal: AbortSignal) {
+export async function card(thread: Thread, media: Map<string, string>, signal: AbortSignal) {
   signal.throwIfAborted()
   if (
     process.env.SOCIAL_LINK_CHROMIUM ||
@@ -180,25 +163,20 @@ export async function* cards(thread: Thread, media: Map<string, string>, signal:
       "/usr/bin/chrome-headless-shell",
     ].some((path) => existsSync(path))
   ) {
-    let sent = false
     try {
-      for await (const image of render(documentHTML(thread, media), signal)) {
-        sent = true
-        yield image
-      }
-      return
-    } catch (error) {
-      if (sent || signal.aborted) throw error
+      return await render(documentHTML(thread, media), signal)
+    } catch {
+      signal.throwIfAborted()
     }
   }
   ready ??= initWasm(asset("resvg.wasm.gz"))
   await ready
   font ??= asset("NotoSansSC.ttf.gz")
-  for (const page of paginate(thread, media)) {
-    signal.throwIfAborted()
-    const source = new Resvg(page, {
+  const { svg, height } = svgCard(thread, media)
+  return fitCard(height, 900, signal, (width) => {
+    const source = new Resvg(svg, {
       font: { fontBuffers: [font], defaultFontFamily: "Noto Sans SC" },
-      fitTo: { mode: "width", value: 900 },
+      fitTo: { mode: "width", value: width },
     })
     let png: Uint8Array
     try {
@@ -211,6 +189,6 @@ export async function* cards(thread: Thread, media: Map<string, string>, signal:
     } finally {
       source.free()
     }
-    yield "data:image/png;base64," + Buffer.from(png).toString("base64")
-  }
+    return "data:image/png;base64," + Buffer.from(png).toString("base64")
+  })
 }

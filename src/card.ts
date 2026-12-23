@@ -7,8 +7,6 @@ main{background:white;border-radius:22px;overflow:hidden;box-shadow:0 4px 16px #
 header, .author, .metrics, .who, .gallery, .source{display:flex;align-items:center}
 header{gap:13px;font-size:17px;font-weight:600;padding:19px 28px 17px;border-bottom:1px solid #e7edf2}
 header svg{width:24px;height:24px}
-#page{margin-left:auto;font-size:15px;font-weight:500;color:#597087;font-variant-numeric:tabular-nums}
-#window{overflow:hidden}
 #flow{padding:0 28px}
 article{padding:24px 0}
 article + article{border-top:1px solid #dbe4ee}
@@ -54,7 +52,7 @@ export function documentHTML(thread: Thread, images: Map<string, string>) {
     let html = ""
     for (let i = 0; i < b.pictures.length; i += 2) {
       const row = b.pictures.slice(i, i + 2)
-      html += '<div class="gallery atomic">'
+      html += '<div class="gallery">'
       for (const p of row) {
         const src = images.get(p.url)
         if (src)
@@ -79,70 +77,34 @@ export function documentHTML(thread: Thread, images: Map<string, string>) {
       ? new Date(date).toISOString().slice(0, 19).replace("T", " ") + " UTC"
       : escape(p.date)
     return `<article>
-      <div class="author atomic">
+      <div class="author">
         <div class="avatar">${avatar ? `<img src="${avatar}">` : escape(Array.from(name)[0]!)}</div>
         <div><div class="who">${escape(name)}${p.verified ? badge : ""}</div>
         <div class="meta">@${escape(p.handle)} · ${time}</div></div>
         ${tag ? `<div class="tag">${tag}</div>` : ""}
       </div>
-      ${p.replyingTo ? `<div class="reply atomic">回复 @${escape(p.replyingTo)}</div>` : ""}
+      ${p.replyingTo ? `<div class="reply">回复 @${escape(p.replyingTo)}</div>` : ""}
       ${p.blocks.map(block).join("")}
       ${p.quote ? `<blockquote>${article(p.quote, "引用")}</blockquote>` : ""}
-      <div class="atomic">
         ${p.stats.length ? `<div class="metrics">${p.stats.map(([k, v]) => `<span><b>${escape(v)}</b>${escape(k)}</span>`).join("")}</div>` : ""}
         <div class="source">x.com/${escape(p.handle || "i")}/status/${p.id}</div>
-      </div>
     </article>`
   }
   const count = thread.posts.length
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
   <style>${css}</style></head><body><main>
-  <header>${logo}${count > 1 ? "回复链 · " + count + " 帖" : "帖子详情"}<div id="page"></div></header>
-  <div id="window"><div id="flow">
-  ${thread.missing ? `<div class="missing atomic">更早的上文未展开 · x.com/i/status/${thread.missing}</div>` : ""}
+  <header>${logo}${count > 1 ? "回复链 · " + count + " 帖" : "帖子详情"}</header>
+  <div id="flow">
+  ${thread.missing ? `<div class="missing">更早的上文未展开 · x.com/i/status/${thread.missing}</div>` : ""}
   ${thread.posts.map((p, i) => article(p, count === 1 ? "" : i === count - 1 ? "分享帖" : String(i + 1))).join("")}
-  </div></div></main></body></html>`
+  </div></main></body></html>`
 }
 
-// These expressions are executed only in the empty, network-disabled Chromium page.
-// Break between actual rendered lines, preserving CJK, emoji, paragraphs and whole media rows.
 export const layout = `(async () => {
   await document.fonts.ready
   await Promise.all(Array.from(document.images, img => img.decode().catch(() => {
     img.replaceWith(document.createTextNode("图片解码失败"))
   })))
-  const flow=document.querySelector("#flow")
-  const base=flow.getBoundingClientRect().top
-  const breaks=[]
-  let bottom=0
-  for(const el of flow.querySelectorAll(".atomic,p")) {
-    const range=document.createRange()
-    range.selectNodeContents(el)
-    const lines=el.matches("p") && el.textContent ? range.getClientRects() : [el.getBoundingClientRect()]
-    for (const rect of lines) {
-      const top=rect.top-base
-      if(top>bottom) breaks.push(Math.round((top+bottom)/2))
-      bottom=Math.max(bottom,rect.bottom-base)
-    }
-  }
-  const cuts=[0]
-  let start=0
-  while(flow.offsetHeight-start>1680) {
-    const end=breaks.findLast(y=>y<=start+1680)
-    if(!end || end<=start) throw Error("page overflow")
-    cuts.push(end)
-    start=end
-  }
-  cuts.push(flow.offsetHeight)
-  window.showPage=i=>{
-    const box=document.querySelector("#window")
-    box.style.height=(cuts[i+1]-cuts[i])+"px"
-    box.style.marginTop=i?"18px":"0"
-    box.style.marginBottom=i<cuts.length-2?"18px":"0"
-    flow.style.transform="translateY(-"+cuts[i]+"px)"
-    document.querySelector("#page").textContent=(i+1)+" / "+(cuts.length-1)
-    return document.body.offsetHeight
-  }
-  return cuts.length-1
+  return Math.ceil(document.body.getBoundingClientRect().height)
 })()`

@@ -3,6 +3,10 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 import plugin, { links } from "../src/index"
 import { documentHTML } from "../src/card"
+import { card, svgCard } from "../src/render"
+import { fitCard } from "../src/size"
+import { imageSize } from "image-size"
+import { mediaLimit } from "../pi-bot/sdk"
 import { conversation, indexPosts } from "../src/posts"
 import { detail, images, session } from "../src/x"
 import { detailURL } from "../src/query"
@@ -170,6 +174,40 @@ test("长文和引用不截断，链条只收父帖，图片保留顺序及替�
   assert.doesNotMatch(html, /无关评论|截断文本/)
   assert.ok(html.indexOf("落日橙") > 0 && html.indexOf("落日橙") < html.indexOf("暮色蓝"))
   assert.match(html, /128493/)
+})
+test("整条回复链生成一张长图，保留正文末段、引用和底部链接", async () => {
+  const thread = await conversation("20", async () => indexPosts(example()), 10, signal)
+  const { svg, height } = svgCard(thread, new Map())
+  assert.ok(height > 3400)
+  for (const layout of [svg, documentHTML(thread, new Map())]) {
+    assert.match(
+      layout,
+      /十二月的湖边.*落日橙.*暮色蓝.*第 46 段.*记得保留天空.*x\.com\/river\/status\/20/s,
+    )
+    assert.doesNotMatch(layout, /id="page"|1 \/ \d/)
+  }
+  const image = await card(thread, new Map(), signal)
+  const bytes = Buffer.from(image.split(",")[1]!, "base64")
+  const size = imageSize(bytes)
+  assert.ok(size.height > 4 * size.width)
+  assert.ok(bytes.length <= mediaLimit)
+})
+test("过长或超出附件限制时等比缩小重试，取消时停止", async () => {
+  const widths: number[] = []
+  const small = "data:image/png;base64,AA=="
+  const result = await fitCard(50000, 900, signal, (width) => {
+    widths.push(width)
+    return widths.length === 1
+      ? "data:image/png;base64," + "A".repeat(Math.ceil(mediaLimit / 3) * 4)
+      : small
+  })
+  assert.equal(result, small)
+  assert.equal(widths.length, 2)
+  assert.ok(widths[0]! < 900 && widths[1]! < widths[0]!)
+  await assert.rejects(
+    fitCard(1000, 900, AbortSignal.abort(), () => assert.fail()),
+    { name: "AbortError" },
+  )
 })
 test("补查缺失上文，限制深度、断链与循环", async () => {
   const calls: string[] = []

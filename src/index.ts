@@ -1,7 +1,7 @@
 import { h, type Plugin, type Received } from "../pi-bot/sdk"
 import { conversation } from "./posts"
 import { CardError, detail, images, sharePattern } from "./x"
-import { cards } from "./render"
+import { card } from "./render"
 
 function shares(message: Pick<Received, "segments" | "text">) {
   const text =
@@ -36,7 +36,7 @@ export default {
     ctx.action("test-render", async (_, request) => {
       const signal = AbortSignal.any([ctx.signal, request, AbortSignal.timeout(15000)])
       const job = pending.then(async () => {
-        const sample = cards(
+        const image = await card(
           {
             posts: [
               {
@@ -53,16 +53,10 @@ export default {
           new Map(),
           signal,
         )
-        let pages = 0,
-          bytes = 0
-        for await (const image of sample) {
-          const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
-          if (!((data[0] === 255 && data[1] === 216) || (data[0] === 137 && data[1] === 80)))
-            throw new CardError("无效的卡片图片")
-          pages++
-          bytes += data.length
-        }
-        return { ok: pages === 1 && bytes > 0, pages, bytes }
+        const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
+        if (!((data[0] === 255 && data[1] === 216) || (data[0] === 137 && data[1] === 80)))
+          throw new CardError("无效的卡片图片")
+        return { ok: true, pages: 1, bytes: data.length }
       })
       pending = job.then(
         () => {},
@@ -86,12 +80,10 @@ export default {
               deadline,
             )
             const media = await images(ctx.fetch, thread, deadline)
-            let page = 0
-            for await (const data of cards(thread, media, deadline)) {
-              deadline.throwIfAborted()
-              const ext = data.startsWith("data:image/png") ? "png" : "jpg"
-              await message.reply([h.image(data, `x-${id}-${++page}.${ext}`)], { quote: true })
-            }
+            const data = await card(thread, media, deadline)
+            deadline.throwIfAborted()
+            const ext = data.startsWith("data:image/png") ? "png" : "jpg"
+            await message.reply([h.image(data, `x-${id}.${ext}`)], { quote: true })
           } catch (error) {
             if (signal.aborted) return
             const reason =

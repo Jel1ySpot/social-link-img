@@ -4,20 +4,21 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { layout } from "./card"
+import { fitCard } from "./size"
 import { CardError } from "./x"
 
 // A private profile per job. Only local HTML is painted, without an X session or remote page.
-export async function* render(html: string, signal: AbortSignal) {
+export async function render(html: string, signal: AbortSignal) {
   signal.throwIfAborted()
   const profile = await mkdtemp(join(tmpdir(), "social-link-img-"))
   try {
-    yield* capture(html, profile, signal)
+    return await capture(html, profile, signal)
   } finally {
     await rm(profile, { force: true, recursive: true, maxRetries: 3 })
   }
 }
 
-async function* capture(html: string, profile: string, signal: AbortSignal) {
+async function capture(html: string, profile: string, signal: AbortSignal) {
   const env: NodeJS.ProcessEnv = {}
   for (const key of [
     "PATH",
@@ -107,8 +108,8 @@ async function* capture(html: string, profile: string, signal: AbortSignal) {
     sessionId = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId
     await send("Emulation.setDeviceMetricsOverride", {
       width: 720,
-      height: 1900,
-      deviceScaleFactor: 1.5,
+      height: 900,
+      deviceScaleFactor: 1,
       mobile: false,
     })
     const { frameTree } = await send("Page.getFrameTree")
@@ -123,16 +124,16 @@ async function* capture(html: string, profile: string, signal: AbortSignal) {
         throw new CardError("卡片排版失败。")
       return result.value
     }
-    const pages = await evaluate(layout)
-    for (let i = 0; i < pages; i++) {
-      const height = await evaluate(`window.showPage(${i})`)
+    const height = await evaluate(layout)
+    return await fitCard(height, 1080, signal, async (width) => {
       const { data } = await send("Page.captureScreenshot", {
         format: "jpeg",
         quality: 93,
-        clip: { x: 0, y: 0, width: 720, height, scale: 1 },
+        captureBeyondViewport: true,
+        clip: { x: 0, y: 0, width: 720, height, scale: width / 720 },
       })
-      yield "data:image/jpeg;base64," + data
-    }
+      return "data:image/jpeg;base64," + data
+    })
   } finally {
     signal.removeEventListener("abort", abort)
     ws?.close()
