@@ -29,9 +29,9 @@ with tarfile.open(archive) as source:
 assert len(icons) == 4009
 assets = Path("assets")
 data = json.dumps(icons, sort_keys=True, separators=(",", ":")).encode()
-Path(".test/twemoji.json.gz").write_bytes(gzip.compress(data, mtime=0))
+(assets / "twemoji.json.gz").write_bytes(gzip.compress(data, mtime=0))
 (assets / "Twemoji-LICENSE.txt").write_bytes(
     b"Twemoji v17.0.3 graphics by Twitter, Inc and other contributors, CC BY 4.0.\n"
     b"https://github.com/jdecked/twemoji/tree/v17.0.3\n"
-    b"SVGs rasterized to transparent sprites for offline rendering.\n\n" + re.sub(rb"[ \t]+(?=\n)", b"", license))
+    b"SVG wrappers removed and clip IDs prefixed for inline use.\n\n" + re.sub(rb"[ \t]+(?=\n)", b"", license))
 (assets / "Twemoji-parser-LICENSE.txt").write_bytes(Path("node_modules/@twemoji/parser/LICENSE.md").read_bytes())

@@ -1,6 +1,6 @@
 {
   "name": "social-link-img",
-  "version": "0.1.16",
+  "version": "0.2.0",
   "directories": {
     "test": "tests"
   },
@@ -15,16 +15,18 @@
   "type": "module",
   "private": true,
   "devDependencies": {
-    "@resvg/resvg-wasm": "^2.6.2",
     "@types/node": "^24.19.5",
+    "@types/pngjs": "^6.0.5",
     "chokidar": "^6.0.1",
-    "image-size": "^2.4.0",
+    "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "~7.1.2",
     "vite": "^8.4.5"
   },
   "dependencies": {
-    "@twemoji/parser": "17.0.2"
+    "@takumi-rs/wasm": "2.23.2",
+    "@twemoji/parser": "17.0.2",
+    "image-size": "2.4.0"
   }
 }

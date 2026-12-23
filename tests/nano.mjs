@@ -18,7 +18,7 @@ const key = randomUUID()
 const client = httpClient("http://127.0.0.1:" + port + "/api/", key)
 const root = await mkdtemp(join(tmpdir(), "social-card-test-"))
 const child = spawn(
-  resolve("../pi-bot/dist-nano/pi-bot"),
+  resolve(process.env.PI_BOT_BINARY ?? "../pi-bot/dist-nano/pi-bot"),
   ["--port", String(port), "--data_path", root],
   {
     cwd: root,

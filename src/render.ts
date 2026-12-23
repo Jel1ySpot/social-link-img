@@ -1,8 +1,8 @@
-import { photon, hasSprite, type Draw } from "./photon"
+import { takumi, hasSprite, type Draw } from "./takumi"
 import { characters, emoji } from "./emoji"
 import { fontBuffers, type fontManager } from "./fonts"
 import { mask, maskThread } from "./mask"
-import { CardError, mediaUrls } from "./x"
+import { mediaUrls } from "./x"
 import { canJoin, type ImageInfo } from "./edges"
 import { theme, footer } from "./style"
 import { fitCard } from "./size"
@@ -54,10 +54,10 @@ export function wrap(text: string, width: number, size: number) {
   return lines
 }
 
-export function layoutCard(
+export async function layoutCard(
   input: Thread,
   media: Map<string, string>,
-  engine: ReturnType<typeof photon>,
+  engine: ReturnType<typeof takumi>,
   signal?: AbortSignal,
 ) {
   const measured = new Map<string, ImageInfo>()
@@ -134,7 +134,7 @@ export function layoutCard(
     })
   }
 
-  function post(p: Post, top: number, margin: number, quoted = false) {
+  async function post(p: Post, top: number, margin: number, quoted = false) {
     const padding = quoted ? 18 : 23
     const x = margin + padding,
       width = 720 - 2 * x
@@ -164,7 +164,7 @@ export function layoutCard(
     }
     // Decide once per post. Never combine a matching subset of a mixed gallery.
     const pictures = p.blocks.flatMap((block) => ("pictures" in block ? block.pictures : []))
-    const join = canJoin(
+    const join = await canJoin(
       pictures.map((pic) => measured.get(pic.url)!),
       engine.sample,
       signal,
@@ -240,7 +240,7 @@ export function layoutCard(
       }
     }
     if (p.quote) {
-      const nested = post(p.quote, y + 8, x, true)
+      const nested = await post(p.quote, y + 8, x, true)
       y = nested + 10
     }
     const { metrics, info, extra } = footer(p)
@@ -301,7 +301,7 @@ export function layoutCard(
     label(24, y + 17, "更早的上文未展开 · x.com/i/status/" + thread.missing, 17, muted)
     y += 36
   }
-  for (const p of thread.posts) y = post(p, y, 20) + 20
+  for (const p of thread.posts) y = (await post(p, y, 20)) + 20
   const height = Math.ceil(y)
   return { draw, height, points }
 }
@@ -312,9 +312,16 @@ export async function card(
   manager?: ReturnType<typeof fontManager>,
 ) {
   signal.throwIfAborted()
-  const engine = photon()
-  const { draw, height, points } = layoutCard(thread, media, engine, signal)
-  signal.throwIfAborted()
-  engine.fonts(fontBuffers(points, manager).fontBuffers)
-  return fitCard(height, 1080, signal, (width) => engine.encode(draw, width, height, signal))
+  const engine = takumi()
+  try {
+    const { draw, height, points } = await layoutCard(thread, media, engine, signal)
+    signal.throwIfAborted()
+    const fonts = fontBuffers(points, manager)
+    await engine.fonts(fonts.fontBuffers, fonts.defaultFontFamily)
+    return await fitCard(height, 1080, signal, (width) =>
+      engine.encode(draw, width, height, signal),
+    )
+  } finally {
+    engine.free()
+  }
 }

@@ -2,6 +2,7 @@ import { h, type Plugin, type Received } from "../pi-bot/sdk"
 import { conversation } from "./posts"
 import { CardError, detail, images, sharePattern } from "./x"
 import { card } from "./render"
+import { initTakumi } from "./takumi"
 import { mask } from "./mask"
 import { fontManager } from "./fonts"
 import { mount } from "./font-ui"
@@ -32,6 +33,7 @@ function limit(value: unknown, fallback: number, maximum: number, label: string)
 export default {
   mount,
   setup(ctx) {
+    initTakumi()
     const fonts = fontManager(ctx)
     const { values } = ctx
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")

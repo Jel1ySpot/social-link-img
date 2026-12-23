@@ -297,10 +297,10 @@ test("整条回复链生成一张长图，保留正文末段、引用和底部�
   assert.ok(size.height > 4 * size.width)
   assert.ok(bytes.length <= mediaLimit)
 })
-test("过长或超出附件限制时等比缩小重试，取消时停止", () => {
+test("过长或超出附件限制时等比缩小重试，取消时停止", async () => {
   const widths: number[] = []
   const small = "data:image/png;base64,AA=="
-  const result = fitCard(50000, 900, signal, (width) => {
+  const result = await fitCard(50000, 900, signal, (width) => {
     widths.push(width)
     return widths.length === 1
       ? "data:image/png;base64," + "A".repeat(Math.ceil(mediaLimit / 3) * 4)
@@ -309,7 +309,7 @@ test("过长或超出附件限制时等比缩小重试，取消时停止", () =>
   assert.equal(result, small)
   assert.equal(widths.length, 2)
   assert.ok(widths[0]! < 900 && widths[1]! < widths[0]!)
-  assert.throws(() => fitCard(1000, 900, AbortSignal.abort(), () => assert.fail()), {
+  await assert.rejects(() => fitCard(1000, 900, AbortSignal.abort(), () => assert.fail()), {
     name: "AbortError",
   })
 })

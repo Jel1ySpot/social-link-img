@@ -91,9 +91,14 @@ export function compare(a: Uint8Array, b: Uint8Array) {
   }
 }
 
-export function canJoin(
+export async function canJoin(
   items: ImageInfo[],
-  sample: (item: ImageInfo, rows: number, depth: number) => Uint8Array,
+  sample: (
+    item: ImageInfo,
+    rows: number,
+    depth: number,
+    signal?: AbortSignal,
+  ) => Promise<Uint8Array>,
   signal?: AbortSignal,
 ) {
   if (items.length < 2 || items.some((d) => d.width < depth || d.height < 16)) return false
@@ -101,7 +106,7 @@ export function canJoin(
   for (const [i, item] of items.entries()) {
     signal?.throwIfAborted()
     if (item.data === items[i - 1]?.data) return false
-    const edges = sample(item, rows, depth)
+    const edges = await sample(item, rows, depth, signal)
     if (previous && !compare(previous, edges).match) return false
     previous = edges
   }

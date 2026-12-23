@@ -4,7 +4,7 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 ## 启用
 
-1. 使用支持 WebAssembly 的完整版 NanoJS。插件通过 Photon WASM 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
+1. 使用支持 WebAssembly SIMD 的 NanoJS。插件通过 Takumi WASM 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
 2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.js` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
 3. 在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
 4. 在已接入支持图片发送的 Bot 会话中发送 `https://x.com/用户名/status/帖子ID`。也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
@@ -50,7 +50,7 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 默认离线使用 Noto Sans SC，并按需加载内置的日文、繁体和韩文补充字形。内置字符覆盖 SC、JP、TC、HK、KR 五套字体的合并字符表。同一汉字默认采用简体字形。昵称、头像首字、正文和嵌套引用均支持彩色 Twemoji，换行保留完整的旗帜、肤色和家庭组合。
 
-在「插件 → 分享链接卡片 → 设置 → 卡片字体」选择字族后点「下载选中字体」。下载完成即可在「主字体」中切换地区字形，选择后立即保存。切回 Noto Sans SC 即恢复默认。已下载字体中能补充内置字符表的字族按需加载，每张图的可选补字文件合计最多 24 MiB。Photon 按字形逐个绘制，阿拉伯文等需要连写或双向排版的文字可能显示不正确。
+在「插件 → 分享链接卡片 → 设置 → 卡片字体」选择字族后点「下载选中字体」。下载完成即可在「主字体」中切换地区字形，选择后立即保存。切回 Noto Sans SC 即恢复默认。已下载字体中能补充内置字符表的字族按需加载，每张图的可选补字文件合计最多 24 MiB。
 
 目录包含 [Google Fonts 固定版本](https://github.com/google/fonts/tree/ba5b6e57f9ba58c967fbe54dafb5eaa12fcc77c9/ofl) 的 174 个可选 Noto Sans 字族，每个字族取常规体或可变字体。全部下载约 89.2 MiB。批量下载时保持设置页打开。停止或关闭后，当前文件可能继续下载，再次操作会跳过已安装字体。
 
@@ -58,14 +58,13 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 ## 内置渲染器
 
-同一帖有多张图片时，插件按原顺序比较每一对相邻图片的左右边缘。每侧采样 10 列像素，沿高度分成 128 个区块，比较接缝色差、边缘内的颜色变化、亮度梯度和错开位置后的色差。只有全部接缝连续才会将图片等比缩放到相同高度后横拼，无需等宽。整组宽高比严格大于 20:9 时顺时针旋转 90°。纯色、白边、透明区域等情况可能无法可靠判断，证据不足时整帖纵排。头像不参与判断，回复链中各帖与引用帖独立判断。支持 JPEG、PNG 及 GIF 静态预览，单图最多 2000 万像素。每次出图使用独立的 Photon 实例。相同内容的图片仅解码一次，边缘采样、缩放、旋转和附件超限后的重试都复用解码结果。为限制内存占用，去重后解码总量上限为 6400 万像素，超限时只发送错误提示。字库及 Twemoji 未覆盖的字符可能缺字。
+同一帖有多张图片时，插件按原顺序比较每一对相邻图片的左右边缘。每侧采样 10 列像素，沿高度分成 128 个区块，比较接缝色差、边缘内的颜色变化、亮度梯度和错开位置后的色差。只有全部接缝连续才会将图片等比缩放到相同高度后横拼，无需等宽。整组宽高比严格大于 20:9 时顺时针旋转 90°。纯色、白边、透明区域等情况可能无法可靠判断，证据不足时整帖纵排。头像不参与判断，回复链中各帖与引用帖独立判断。支持 JPEG、PNG 及 GIF 静态预览，单图最多 2000 万像素。每张卡片使用独立的 Takumi 实例。采样时只输出原图两侧的像素，绘制时保留原图尺寸，通过 CSS transform 缩放和旋转。采样、绘制及缩小重试共享解码缓存，缓存逐出后可能需要重新解码。为限制内存占用，去重后解码总量上限为 6400 万像素，超限时只发送错误提示。字库及 Twemoji 未覆盖的字符可能缺字。
 
 - [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 使用 SIL OFL 1.1，随包提供 `assets/OFL.txt`。使用 fontTools 4.61.1 将可变字体固定为 `wght=450`，以 `gzip -9n` 压缩。
 - 其余内置 CJK 字形使用同一份 OFL 许可。用 fontTools 4.61.1 执行 `python3 scripts/noto.py`，从固定版本生成补充字形和下载索引。
-- [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) 图形由 Twitter, Inc. 和其他贡献者制作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。内置 4,009 个 48 × 48 透明表情和 8 个 96 × 96 界面图标，按需解压。解析器为 MIT 许可。许可见 `assets/Twemoji-LICENSE.txt` 和 `assets/Twemoji-parser-LICENSE.txt`。重新生成时将[源码归档](https://codeload.github.com/jdecked/twemoji/tar.gz/refs/tags/v17.0.3) 保存到 `.test/twemoji.tgz` 后依次运行 `python3 scripts/twemoji.py` 和 `node --import tsx scripts/sprites.mjs`。
-- [Photon 0.3.3](https://github.com/silvia-odwyer/photon) 使用 Apache 2.0，许可见 `assets/Photon-LICENSE.txt`。`scripts/card.rs` 在 Photon 内部扩展字体回退、圆角绘制、边缘采样与拼图。`assets/photon.wasm.gz` 是唯一的运行时绘图模块。resvg 仅用于离线生成素材，image-size 仅用于开发验证，两者均不随插件分发。
-
-仓库已包含编译好的模块。修改 Rust 扩展时，在 WSL 中使用 Rust 1.90.0、安装 `wasm32-unknown-unknown` 目标后执行 `bash scripts/photon.sh`。脚本验证上游源码包摘要，使用其 Cargo.lock 编译并压缩输出。
+- [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) 图形由 Twitter, Inc. 和其他贡献者制作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。内置 4,009 个 SVG 表情。解析器为 MIT 许可。许可见 `assets/Twemoji-LICENSE.txt` 和 `assets/Twemoji-parser-LICENSE.txt`。重新生成时将[源码归档](https://codeload.github.com/jdecked/twemoji/tar.gz/refs/tags/v17.0.3) 保存到 `.test/twemoji.tgz` 后运行 `python3 scripts/twemoji.py`。
+- [Takumi 2.23.2](https://github.com/kane50613/takumi) 使用 MIT 许可，见 `assets/Takumi-LICENSE.txt`。运行时加载 `assets/takumi.wasm.gz`，由 `gzip -9nc node_modules/@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm > assets/takumi.wasm.gz` 生成。
+- [image-size](https://github.com/image-size/image-size) 用于读取图片尺寸，许可见 `assets/image-size-LICENSE.txt`。
 
 ## WSL 开发验证
 
@@ -81,4 +80,4 @@ npm run test:nano
 TEST_NOTO_DOWNLOAD=1 npm run test:nano
 ```
 
-`preview` 使用合成数据和两张纯色图片，在 `.test/` 生成单张长图示例。`test:nano` 需要相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查明文回显、数量校验、会话头、单图回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。
+`preview` 使用合成数据和两张纯色图片，在 `.test/` 生成单张长图示例。`test:nano` 使用 `PI_BOT_BINARY` 指定的宿主，默认使用相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查明文回显、数量校验、会话头、单图回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。

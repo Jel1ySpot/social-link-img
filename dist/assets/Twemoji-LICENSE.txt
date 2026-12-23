@@ -1,6 +1,6 @@
 Twemoji v17.0.3 graphics by Twitter, Inc and other contributors, CC BY 4.0.
 https://github.com/jdecked/twemoji/tree/v17.0.3
-SVGs rasterized to transparent sprites for offline rendering.
+SVG wrappers removed and clip IDs prefixed for inline use.
 
 Attribution 4.0 International
 
