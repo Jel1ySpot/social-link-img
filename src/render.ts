@@ -5,6 +5,7 @@ import { mask, maskThread } from "./mask"
 import { CardError, mediaUrls } from "./x"
 import { initWasm, Resvg } from "@resvg/resvg-wasm"
 import { imageSize } from "image-size"
+import { canJoin } from "./edges"
 import { theme, icon, footer } from "./style"
 import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
@@ -89,9 +90,13 @@ function measureImage(data?: string) {
   }
 }
 
-export function svgCard(input: Thread, media: Map<string, string>) {
+export async function svgCard(input: Thread, media: Map<string, string>, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const measured = new Map<string, ReturnType<typeof measureImage>>()
   for (const url of mediaUrls(input)) measured.set(url, measureImage(media.get(url)))
+  ready ??= initWasm(unpack("resvg.wasm.gz"))
+  await ready
+  signal?.throwIfAborted()
   const thread = maskThread(input)
   const { text: ink, muted } = theme
   let clipId = 0
@@ -142,7 +147,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
   }
 
   function bitmap(
-    images: { data: string; height: number }[],
+    images: { data: string; width: number }[],
     x: number,
     y: number,
     w: number,
@@ -151,15 +156,14 @@ export function svgCard(input: Thread, media: Map<string, string>) {
   ) {
     const avatar = mode === "avatar"
     const rotated = mode === "rotate"
-    const column = (rotated ? h : w) / images.length
-    const left = rotated ? 0 : x,
-      top = rotated ? 0 : y
-    let content = images
-      .map(
-        ({ data, height }, i) =>
-          `<image x="${left + i * column}" y="${top}" width="${column}" height="${height}" preserveAspectRatio="${avatar ? "xMidYMid slice" : "xMidYMid meet"}" xlink:href="${data}"/>`,
-      )
-      .join("")
+    const imageHeight = rotated ? w : h
+    let left = rotated ? 0 : x
+    const top = rotated ? 0 : y
+    let content = ""
+    for (const { data, width } of images) {
+      content += `<image x="${left}" y="${top}" width="${width}" height="${imageHeight}" preserveAspectRatio="${avatar ? "xMidYMid slice" : "xMidYMid meet"}" xlink:href="${data}"/>`
+      left += width
+    }
     if (rotated) content = `<g transform="translate(${x + w} ${y}) rotate(90)">${content}</g>`
     const id = "clip" + clipId++
     const r = Math.min(avatar ? 12 : 26, w / 2, h / 2)
@@ -191,18 +195,16 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     }
     // Decide once per post. Never combine a matching subset of a mixed gallery.
     const pictures = p.blocks.flatMap((block) => ("pictures" in block ? block.pictures : []))
-    const first = pictures[0] && measured.get(pictures[0].url)
-    const join =
-      pictures.length > 1 &&
-      first &&
-      pictures.every((picture) => {
-        const d = measured.get(picture.url)!
-        return d.width === first.width && d.width * 3 < d.height
-      })
+    const join = canJoin(
+      pictures.map((pic) => measured.get(pic.url)!),
+      signal,
+    )
     function photos(row: Picture[]) {
       const items = row.map((pic) => measured.get(pic.url)!)
-      const total = items[0]!.width * items.length
+      // Each edge was compared at equal height. Match that geometry without stretching.
       const tallest = items.reduce((max, d) => Math.max(max, d.height), 0)
+      const strips = items.map((d) => ({ data: d.data, width: (d.width * tallest) / d.height }))
+      const total = strips.reduce((sum, d) => sum + d.width, 0)
       const rotate = items.length > 1 && total * 9 > tallest * 20
       const [naturalWidth, naturalHeight] = rotate ? [tallest, total] : [total, tallest]
       const scale = Math.min(width / naturalWidth, 3200 / naturalHeight)
@@ -210,7 +212,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
         h = Math.max(1, naturalHeight * scale)
       y += 8
       body += bitmap(
-        items.map((d) => ({ data: d.data, height: d.height * scale })),
+        strips.map((d) => ({ data: d.data, width: d.width * scale })),
         x + (width - w) / 2,
         y,
         w,
@@ -222,7 +224,7 @@ export function svgCard(input: Thread, media: Map<string, string>) {
     }
 
     const headerY = y
-    if (avatar) body += bitmap([{ data: avatar.data, height: side }], x, y, side, side, "avatar")
+    if (avatar) body += bitmap([{ data: avatar.data, width: side }], x, y, side, side, "avatar")
     else
       body +=
         `<rect x="${x}" y="${y}" width="${side}" height="${side}" rx="12" fill="${theme.border}"/>` +
@@ -348,9 +350,7 @@ export async function card(
   manager?: ReturnType<typeof fontManager>,
 ) {
   signal.throwIfAborted()
-  const { svg, height, points } = svgCard(thread, media)
-  ready ??= initWasm(unpack("resvg.wasm.gz"))
-  await ready
+  const { svg, height, points } = await svgCard(thread, media, signal)
   signal.throwIfAborted()
   const font = fontBuffers(points, manager)
   return fitCard(height, 1080, signal, (width) => {

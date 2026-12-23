@@ -6,16 +6,34 @@ export default {
   setup(ctx) {
     const out = []
     let sample,
+      reverse = false,
       broken = false
     const receive = ctx.bot("fixture", (msg) => {
       const img = msg.segments?.[0]
       const digest = img?.src && createHash("sha256").update(img.src).digest("hex")
-      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 34), msg.text, digest])
+      const height = img?.src && Buffer.from(img.src.slice(22, 54), "base64").readUInt32BE(20)
+      out.push([msg.quote, msg.thread, img?.name, img?.src?.slice(0, 34), msg.text, digest, height])
     })
     ctx.action("send", async (text) => {
       out.length = 0
       await receive({ id: "msg", channel: "room", thread: "thread", author: "test", text })
       return out
+    })
+    ctx.action("reverse-images", async () => {
+      reverse = true
+      out.length = 0
+      try {
+        await receive({
+          id: "reverse",
+          channel: "room",
+          thread: "thread",
+          author: "test",
+          text: "https://x.com/river/status/20?s=20",
+        })
+        return out[0]?.[6] ?? 0
+      } finally {
+        reverse = false
+      }
     })
     ctx.action("broken-image", async () => {
       broken = true
@@ -60,10 +78,7 @@ export default {
           if (init.headers) throw Error("unexpected media credentials")
           if (broken && url.includes("/b.png")) return new Response(null, { status: 404 })
           return new Response(
-            Buffer.from(
-              "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC",
-              "base64",
-            ),
+            Buffer.from(__EDGE_SAMPLES__[Number(url.includes("/b.png") !== reverse)], "base64"),
             { headers: { "content-type": "image/png" } },
           )
         }

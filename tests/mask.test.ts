@@ -18,7 +18,7 @@ test("词库内每一条都能命中，重叠、重复、繁体、全角及带�
   assert.equal(mask(ordinary), ordinary)
 })
 
-test("SVG 处理账号、头像首字、文章、引用、上文和链接，保留图片索引", () => {
+test("SVG 处理账号、头像首字、文章、引用、上文和链接，保留图片索引", async () => {
   const url = "https://pbs.twimg.com/media/XiJinping.png"
   const post: Post = {
     id: "123896456",
@@ -48,9 +48,9 @@ test("SVG 处理账号、头像首字、文章、引用、上文和链接，保�
   const png =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
   const media = new Map<string, string>()
-  assert.throws(() => svgCard(thread, media), /图片无效/)
+  await assert.rejects(svgCard(thread, media), /图片无效/)
   media.set(url, png)
-  const layout = svgCard(thread, media).svg
+  const { svg: layout } = await svgCard(thread, media)
   assert.doesNotMatch(
     layout,
     /习|習|XiJinping|Mao_Zedong|中共|六四|天安门|胡锦涛|李克强|毛泽东|江泽民|8964/i,

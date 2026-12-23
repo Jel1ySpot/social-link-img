@@ -8,7 +8,7 @@ import { characters } from "../src/emoji"
 import { svgCard, wrap } from "../src/render"
 import type { Context } from "../pi-bot/sdk"
 
-test("内置 SC 按需补韩文，Twemoji 组合不换行拆分，重复图形只嵌入一次", () => {
+test("内置 SC 按需补韩文，Twemoji 组合不换行拆分，重复图形只嵌入一次", async () => {
   assert.equal(fontBuffers(new Set([0x4e2d])).fontBuffers.length, 1)
   assert.ok(fontBuffers(new Set([0xd55c])).fontBuffers.length > 1)
   const sequence = ["👩🏽‍💻", "👨‍👩‍👧‍👦", "🇭🇰", "🏳️‍🌈", "❤️", "1️⃣"]
@@ -24,7 +24,7 @@ test("内置 SC 按需补韩文，Twemoji 组合不换行拆分，重复图形�
     blocks: [{ text }],
     stats: [],
   }
-  const { svg } = svgCard({ posts: [{ ...post, quote: post }] }, new Map())
+  const { svg } = await svgCard({ posts: [{ ...post, quote: post }] }, new Map())
   assert.equal(svg.match(/<g id="emoji-/g)?.length, sequence.length)
   assert.equal(svg.match(/<use xlink:href="#emoji-/g)?.length, 2 * (sequence.length + 2))
   assert.doesNotMatch(svg, /👩|🇭|cdn\.jsdelivr|<script/)

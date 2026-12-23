@@ -7,6 +7,7 @@ import { createServer } from "node:net"
 import { join, resolve } from "node:path"
 import { tmpdir } from "node:os"
 import { build } from "vite"
+import { strip } from "./png.ts"
 import { httpClient } from "../../pi-bot/src/remote.ts"
 
 const server = createServer().listen(0, "127.0.0.1")
@@ -88,6 +89,9 @@ try {
   const result = await build({
     configFile: false,
     logLevel: "warn",
+    define: {
+      __EDGE_SAMPLES__: JSON.stringify([0, 60].map((x) => strip(x, 60, 160).split(",")[1])),
+    },
     build: {
       write: false,
       lib: { entry: "tests/adapter.mjs", formats: ["es"] },
@@ -104,6 +108,8 @@ try {
     assert.equal(name, "x-20.png")
     assert.match(src, /^data:image\/png;base64,iVBORw0KGgo/)
   }
+  const reversed = await client.call(id, "reverse-images", {})
+  assert.ok(pages[0][6] > 0 && reversed > pages[0][6], "连续切片横拼后应比反序纵排更矮")
   const errors = await client.call(id, "broken-image", {})
   assert.equal(errors.length, 1)
   assert.equal(errors[0][3], null)
