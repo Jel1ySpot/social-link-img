@@ -46,7 +46,7 @@
     }
   },
   "files": {
-    "plugin.cjs": "67cc34f07dc5be1f3420a4c6186565dc21650d4e95a26bb4cf8965f0c784077f",
+    "plugin.cjs": "37b34cae09266654124a9b4b5d7601e77265112be610dcc3b8e81ec5f5b02b38",
     "assets/Geist-OFL.txt": "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4",
     "assets/NotoSansJP.ttf.gz": "78aafa57feb4a5cfbc08d05a7610319e257e96af9cbc7f5ccd23bf315069ce56",
     "assets/NotoSansKR.ttf.gz": "3bb1d2f89c6eeacca48a9ca936a2855ced66556477297df5ce0ea3fe0cbf29be",
