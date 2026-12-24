@@ -81,6 +81,12 @@ Pi Bot 服务端插件 `social-link-img`。识别消息里的 X 帖子和 B 站�
 - [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 用于离线生成二维码，许可见 `assets/qrcode-generator-LICENSE.txt`。
 - [image-size](https://github.com/image-size/image-size) 用于读取图片尺寸，许可见 `assets/image-size-LICENSE.txt`。
 
+## 运行日志
+
+在 Pi Bot「运行日志」中按插件 `social-link-img` 筛选。默认记录卡片发送结果、平台、资源数量和耗时。失败时记录处理阶段和可用的 HTTP 状态码。将宿主最低记录等级调至 `debug` 可查看排队、去重、下载、渲染和自检信息。
+
+未识别到分享链接的消息不产生日志。插件不记录原始链接、帖子或用户 ID、聊天正文、请求头、响应体和原始异常。旧版宿主没有日志接口时，卡片功能照常运行。
+
 ## WSL 开发验证
 
 部署后可通过 Client 调用 `client.call("social-link-img", "test-render", {})`。使用固定样例测试本机渲染，仅返回成功标志、页数和字节数，不访问 X 或发消息。

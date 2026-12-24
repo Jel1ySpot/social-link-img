@@ -496,3 +496,56 @@ test("作用域取消时终止外部请求，排队任务不再发送", async ()
   await Promise.all([first, second, dispose()])
   assert.equal(count, 1)
 })
+
+test("仅匹配分享时记录阶段和状态，不记录链接、会话、响应体或原始异常", async () => {
+  const logs: string[] = []
+  const record = (level: string) => (message: string) => {
+    logs.push(level + " " + message)
+  }
+  let handler!: (msg: Received, meta: Meta) => Promise<void>
+  let fetch: typeof globalThis.fetch = async () => new Response("私密响应", { status: 429 })
+  plugin.setup({
+    dataPath: ".test",
+    get: () => undefined,
+    ui: () => {},
+    values,
+    signal,
+    log: {
+      debug: record("debug"),
+      info: record("info"),
+      warn: record("warn"),
+      error: record("error"),
+    },
+    action: () => {},
+    on: (_: string, fn: typeof handler) => (handler = fn),
+    dispose: () => {},
+    fetch: (...args: Parameters<typeof fetch>) => fetch(...args),
+  } as unknown as Context)
+  logs.length = 0
+  const send = (text: string) =>
+    handler({ text, reply: async () => {} } as unknown as Received, { signal } as Meta)
+  await send("聊天正文")
+  assert.deepEqual(logs, [])
+  const link = "聊天正文 https://x.com/privateUser/status/987654321?s=secret-param"
+  await send(link)
+  assert.match(logs.join("\n"), /warn X 卡片获取帖子失败.*HTTP 429/)
+  fetch = async () => {
+    throw Error("私密异常 " + values.cookie + values.auth)
+  }
+  await send("https://www.bilibili.com/video/BV17x411w7KC")
+  assert.match(logs.join("\n"), /error B 站 卡片获取视频详情失败/)
+  fetch = async () => {
+    throw new DOMException("私密异常", "TimeoutError")
+  }
+  await send(link)
+  assert.match(logs.join("\n"), /warn X 卡片获取帖子失败.*超时/)
+  fetch = async () => Response.json(response(tweet("987654321", "私密帖子")))
+  await send(link)
+  const all = logs.join("\n")
+  assert.match(all, /debug X 卡片渲染完成，用时 \d+ ms/)
+  assert.match(all, /info X 卡片已发送.*耗时 \d+ ms/)
+  assert.doesNotMatch(
+    all,
+    /私密|聊天正文|privateUser|987654321|secret-param|https?:|BV17x411w7KC|test-session|test-csrf|mock-auth|wildnotes|林野笔记/,
+  )
+})

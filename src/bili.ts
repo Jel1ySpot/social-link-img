@@ -179,7 +179,7 @@ export async function videoDetail(
   })
   if (!res.ok) {
     await res.body?.cancel()
-    throw new CardError("视频详情请求失败，HTTP " + res.status)
+    throw new CardError("视频详情请求失败，HTTP " + res.status, res.status)
   }
   const { code, data: v } = JSON.parse((await readBytes(res, 2 * 1024 * 1024)).toString("utf8"))
   if (

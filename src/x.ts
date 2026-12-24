@@ -16,10 +16,10 @@ export function session(values: Readonly<Values>) {
       .trim()
       .replace(/^x-csrf-token:\s*/i, "") || cookie.match(/(?:^|;\s*)ct0=([^;\s]+)/)?.[1]
   if (!/(?:^|;\s*)auth_token=[^;\s]+/.test(cookie) || /[^\x20-\x7e]/.test(cookie))
-    throw new CardError("请检查 X 会话 Cookie，需包含 auth_token。")
-  if (!/^[\x21-\x7e]+$/.test(auth)) throw new CardError("请检查 Authorization。")
+    throw new CardError("请检查 X 会话 Cookie，需包含 auth_token。", "会话配置无效")
+  if (!/^[\x21-\x7e]+$/.test(auth)) throw new CardError("请检查 Authorization。", "会话配置无效")
   if (!csrf || !/^[\x21-\x7e]+$/.test(csrf))
-    throw new CardError("请填写 X-CSRF-Token 或在 Cookie 中提供 ct0。")
+    throw new CardError("请填写 X-CSRF-Token 或在 Cookie 中提供 ct0。", "会话配置无效")
   const authorization = "Bearer " + auth
   return {
     cookie,
@@ -68,11 +68,17 @@ export async function detail(
   if (!res.ok) {
     await res.body?.cancel()
     if (res.status === 401 || res.status === 403)
-      throw new CardError("X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。")
-    if (res.status === 429) throw new CardError("X 请求过于频繁，请稍后再试。")
+      throw new CardError(
+        "X 会话不可用，请检查 Cookie、Authorization、X-CSRF-Token 或访问权限。",
+        res.status,
+      )
+    if (res.status === 429) throw new CardError("X 请求过于频繁，请稍后再试。", res.status)
     if (res.status === 404)
-      throw new CardError("X TweetDetail 返回 HTTP 404。请核对帖子链接、查询 ID 和会话。")
-    throw new CardError("X 请求失败，HTTP " + res.status)
+      throw new CardError(
+        "X TweetDetail 返回 HTTP 404。请核对帖子链接、查询 ID 和会话。",
+        res.status,
+      )
+    throw new CardError("X 请求失败，HTTP " + res.status, res.status)
   }
   const data = JSON.parse((await readBytes(res, 12 * 1024 * 1024)).toString("utf8"))
   const index = indexPosts(data)

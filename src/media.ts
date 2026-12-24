@@ -5,7 +5,15 @@ export const userAgent =
 
 export const biliHeaders = { "user-agent": userAgent, referer: "https://www.bilibili.com/" }
 
-export class CardError extends Error {}
+export class CardError extends Error {
+  // Keep diagnostics separate from the user-facing reply and any upstream exception.
+  constructor(
+    message: string,
+    readonly diagnostic?: number | "会话配置无效",
+  ) {
+    super(message)
+  }
+}
 
 export async function readBytes(res: Response, max: number) {
   const reader = res.body?.getReader()
@@ -60,6 +68,7 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
   const video = thread.posts[0]?.video
   const results = new Map<string, string>()
   const queue = urls.values()
+  let failedStatus: number | undefined
   const MiB = 1024 * 1024
   let remaining = 32 * MiB
   async function worker() {
@@ -75,7 +84,9 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
           : url.origin !== "https://pbs.twimg.com"
       )
         continue
+      let status: number | undefined
       for (const href of video ? [url.href] : imageRequests(url)) {
+        status = undefined
         try {
           const res = await fetch(href, {
             redirect: "error",
@@ -84,6 +95,7 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
           })
           const type = res.headers.get("content-type")?.split(";")[0]?.toLowerCase()
           if (!res.ok || !type || !/^image\/(jpeg|png|gif)$/.test(type)) {
+            if (!res.ok) status = res.status
             await res.body?.cancel()
             continue
           }
@@ -96,10 +108,11 @@ export async function images(fetch: typeof globalThis.fetch, thread: Thread, sig
           signal.throwIfAborted()
         }
       }
+      if (!results.has(original)) failedStatus ??= status
     }
   }
   await Promise.all(Array.from({ length: 4 }, worker))
   signal.throwIfAborted()
-  if (results.size !== urls.size) throw new CardError("图片加载失败，未生成卡片。")
+  if (results.size !== urls.size) throw new CardError("图片加载失败，未生成卡片。", failedStatus)
   return results
 }

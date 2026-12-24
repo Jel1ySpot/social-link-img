@@ -169,6 +169,25 @@ try {
   const masked = await client.call(id, "mask-test", false)
   assert.match(masked, /^[0-9a-f]{64}$/)
   assert.equal(masked, await client.call(id, "mask-test", true))
+  const { entries } = await client.call("webui", "logs", { limit: 200 })
+  const logs = entries.filter((entry) => entry.source === id)
+  for (const platform of ["X", "B 站"])
+    assert.ok(
+      logs.some(
+        (entry) => entry.level === "info" && entry.message.startsWith(platform + " 卡片已发送"),
+      ),
+    )
+  assert.ok(
+    logs.some(
+      (entry) => entry.level === "warn" && /X 卡片下载图片失败.*HTTP 404/.test(entry.message),
+    ),
+  )
+  assert.ok(!logs.some((entry) => entry.level === "debug"))
+  assert.doesNotMatch(
+    JSON.stringify(logs),
+    /https?:|session-test|csrf-test|auth-test|ct0-test|river|BV17x411w7KC|小林|相机测试|日落|XJP_demo/,
+  )
+  console.log("运行日志来源、等级、失败阶段和隐私检查通过")
   await client.plugins.reload(id)
   await client.plugins.disable(id)
   console.log("NanoJS 通过，模拟会话返回", pages.length, "张图片")

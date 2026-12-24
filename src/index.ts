@@ -26,7 +26,7 @@ export default {
   mount,
   setup(ctx) {
     const fonts = fontManager(ctx)
-    const { values } = ctx
+    const { values, log } = ctx
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
     let resources: ReturnType<typeof createResources> | undefined = createResources()
@@ -35,6 +35,7 @@ export default {
       if (!resources) throw Error("卡片渲染器已关闭")
       return { resources, fonts, blurSensitive: values.blurSensitive === true }
     }
+    log?.debug("卡片插件已就绪")
     // Drain queued work before dropping the binding, sprites, dictionary and font buffers.
     let pending = Promise.resolve()
     ctx.dispose(async () => {
@@ -68,29 +69,55 @@ export default {
         return { ok: true, pages: 1, bytes: data.length }
       })
       pending = job.then(
-        () => {},
-        () => {},
+        ({ bytes }) => log?.debug(`渲染自检通过，PNG ${bytes} 字节`),
+        () => {
+          if (!ctx.signal.aborted && !request.aborted)
+            log?.error(signal.aborted ? "渲染自检超时" : "渲染自检失败")
+        },
       )
       return job
     })
     ctx.on("bot.message", async (message, meta) => {
-      const posts = [...shares(message).values()].slice(0, maxLinks)
-      if (!posts.length) return
+      const matches = shares(message)
+      if (!matches.size) return
+      const posts = [...matches.values()].slice(0, maxLinks)
+      const queued = Date.now()
+      log?.debug(`识别到 ${matches.size} 条分享链接，排队处理 ${posts.length} 条`)
       const signal = AbortSignal.any([ctx.signal, meta.signal])
       const job = pending.then(async () => {
+        log?.debug(`卡片任务排队 ${Date.now() - queued} ms`)
         const seen = new Set<string>()
+        function duplicate(key: string) {
+          if (!seen.has(key)) return false
+          log?.debug("B 站卡片跳过重复视频分集")
+          return true
+        }
         for (const share of posts) {
-          if (signal.aborted) return
+          if (signal.aborted) {
+            log?.debug("卡片任务已取消")
+            return
+          }
+          const platform = share.platform === "x" ? "X" : "B 站"
+          const start = Date.now()
+          let stage = share.platform === "x" ? "获取帖子" : "解析视频链接"
+          let since = start
+          function advance(next: string) {
+            const now = Date.now()
+            log?.debug(`${platform} 卡片${stage}完成，用时 ${now - since} ms`)
+            stage = next
+            since = now
+          }
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
           try {
             let thread
             let id = share.id
             if (share.platform === "bili") {
               const target = await resolveVideo(ctx.fetch, share, deadline)
-              if (seen.has(target.id + ":" + target.page)) continue
+              if (duplicate(target.id + ":" + target.page)) continue
+              advance("获取视频详情")
               const post = await videoDetail(ctx.fetch, target, deadline)
               const key = post.id + ":" + target.page
-              if (seen.has(key)) continue
+              if (duplicate(key)) continue
               seen.add(key)
               id = post.id + (target.page > 1 ? "-p" + target.page : "")
               thread = { posts: [post] }
@@ -109,23 +136,48 @@ export default {
                 deadline,
               )
             }
+            advance("下载图片")
             const media = await images(ctx.fetch, thread, deadline)
+            advance("渲染")
             const options = rendering()
             const data = await card(thread, media, deadline, options)
             deadline.throwIfAborted()
             const fileId = options.resources.mask(id).replaceAll("*", "_")
+            advance("发送")
             await message.reply([h.image(data, `${share.platform}-${fileId}.png`)], { quote: true })
+            log?.info(
+              `${platform} 卡片已发送，${thread.posts.length} 条内容，${media.size} 个图片资源，耗时 ${Date.now() - start} ms`,
+            )
           } catch (error) {
-            if (signal.aborted) return
+            if (signal.aborted) {
+              log?.debug(`${platform} 卡片在${stage}阶段取消`)
+              return
+            }
+            const failure = `${platform} 卡片${stage}失败，耗时 ${Date.now() - start} ms`
+            if (deadline.aborted || (error instanceof Error && error.name === "TimeoutError"))
+              log?.warn(`${failure}，处理超时`)
+            else if (error instanceof CardError) {
+              const code = error.diagnostic
+              const detail =
+                typeof code === "number"
+                  ? "HTTP " + code
+                  : code === "会话配置无效"
+                    ? code
+                    : undefined
+              log?.warn(detail ? failure + "，" + detail : failure)
+            } else log?.error(failure)
             const reason =
               error instanceof CardError
                 ? error.message
                 : deadline.aborted
                   ? "处理超时。"
                   : "获取或发送图片失败。"
-            await message.reply((share.platform === "x" ? "X" : "B 站") + " 卡片 · " + reason, {
-              quote: true,
-            })
+            try {
+              await message.reply(platform + " 卡片 · " + reason, { quote: true })
+            } catch (replyError) {
+              if (!signal.aborted) log?.error(`${platform} 卡片错误提示发送失败`)
+              throw replyError
+            }
           }
         }
       })
