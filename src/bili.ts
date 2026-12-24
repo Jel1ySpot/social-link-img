@@ -35,12 +35,12 @@ function parseUrl(url: URL): VideoTarget | undefined {
 
 export function* videoLinks(text: string) {
   for (const match of text.matchAll(pattern)) {
-    const raw = match[0]
+    const raw = match[0].replace(/[.:?]+$/, "")
     const id = videoId(raw)
     const target = id
       ? { id, page: 1 }
       : parseUrl(new URL(/^https?:/i.test(raw) ? raw : "https://" + raw))
-    if (target) yield { ...target, index: match.index }
+    if (target) yield { ...target, index: match.index, raw }
   }
 }
 

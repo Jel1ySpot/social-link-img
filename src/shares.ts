@@ -1,28 +1,38 @@
-import type { Received } from "../pi-bot/sdk"
+import { h, type Received, type Segment } from "../pi-bot/sdk"
 import { fromCard, videoLinks, type VideoTarget } from "./bili"
 import { sharePattern } from "./x"
 
 type Share = { platform: "x"; id: string; link: string } | ({ platform: "bili" } & VideoTarget)
+export type Part = { original: Segment; key?: string }
 
-export function shares(message: Pick<Received, "segments" | "text">) {
-  const found = new Map<string, Share>()
-  function add(share: Share) {
+// Keep each occurrence for in-place replacement, but fetch only once per distinct target.
+export function scanShares(message: Pick<Received, "segments" | "text">) {
+  const matches = new Map<string, Share>()
+  const parts: Part[] = []
+  function add(original: Segment, share: Share) {
     const key =
       share.platform === "x" ? share.id : share.id + (share.page > 1 ? "?p=" + share.page : "")
-    if (!found.has(key)) found.set(key, share)
+    if (!matches.has(key)) matches.set(key, share)
+    parts.push({ original, key })
   }
   let text = ""
   function flush() {
-    const matches: { index: number; share: Share }[] = []
+    if (!text) return
+    const hits: { index: number; raw: string; share: Share }[] = []
     for (const m of text.matchAll(sharePattern)) {
-      matches.push({
-        index: m.index,
-        share: { platform: "x", id: m[1]!, link: m[0].replace(/[.:?]+$/, "") },
-      })
+      const link = m[0].replace(/[.:?]+$/, "")
+      hits.push({ index: m.index, raw: link, share: { platform: "x", id: m[1]!, link } })
     }
-    for (const { id, page, index } of videoLinks(text))
-      matches.push({ index, share: { platform: "bili", id, page } })
-    for (const { share } of matches.sort((a, b) => a.index - b.index)) add(share)
+    for (const { id, page, index, raw } of videoLinks(text))
+      hits.push({ index, raw, share: { platform: "bili", id, page } })
+    let cursor = 0
+    for (const { index, raw, share } of hits.sort((a, b) => a.index - b.index)) {
+      if (index < cursor) continue
+      if (cursor < index) parts.push({ original: h.text(text.slice(cursor, index)) })
+      add(h.text(raw), share)
+      cursor = index + raw.length
+    }
+    if (cursor < text.length) parts.push({ original: h.text(text.slice(cursor)) })
     text = ""
   }
   if (!message.segments) text = message.text
@@ -32,11 +42,14 @@ export function shares(message: Pick<Received, "segments" | "text">) {
       continue
     }
     flush()
-    if (segment.type === "custom") {
-      const target = fromCard(segment.kind, segment.data)
-      if (target) add({ platform: "bili", ...target })
-    }
+    const target = segment.type === "custom" && fromCard(segment.kind, segment.data)
+    if (target) add(segment, { platform: "bili", ...target })
+    else parts.push({ original: segment })
   }
   flush()
-  return found
+  return { matches, parts }
+}
+
+export function shares(message: Pick<Received, "segments" | "text">) {
+  return scanShares(message).matches
 }

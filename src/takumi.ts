@@ -8,7 +8,7 @@ import type { ImageInfo } from "./edges"
 import { icon, paths, theme } from "./style"
 import { CardError } from "./media"
 
-export function createResources() {
+export function createResources(mask = createMask()) {
   const { Renderer, initSync } = createBindings()
   try {
     const bytes = unpack("takumi.wasm.gz")
@@ -17,7 +17,7 @@ export function createResources() {
     function graphics(): Record<string, string> {
       return (paths ??= JSON.parse(new TextDecoder().decode(unpack("twemoji.json.gz"))))
     }
-    return { Renderer, graphics, mask: createMask() }
+    return { Renderer, graphics, mask }
   } catch (error) {
     if (/SIMD/i.test(String(error)))
       throw new CardError("当前宿主未启用 WebAssembly SIMD，无法加载 Takumi。")

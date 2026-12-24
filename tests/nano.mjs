@@ -107,7 +107,11 @@ try {
     console.log("NanoJS 字体下载、切换和重载通过")
   }
   const { revision, schema } = await client.settings.get(id)
-  const { blurSensitive, ...fields } = schema
+  const { blurSensitive, autoReply, middleware, ...fields } = schema
+  assert.equal(autoReply.type, "boolean")
+  assert.equal(autoReply.default, true)
+  assert.equal(middleware.type, "boolean")
+  assert.equal(middleware.default, false)
   assert.equal(Object.keys(fields).length, 6)
   assert.ok(Object.values(fields).every((field) => field.type === "text" && !field.secret))
   assert.equal(blurSensitive.type, "boolean")
@@ -188,6 +192,35 @@ try {
     /https?:|session-test|csrf-test|auth-test|ct0-test|river|BV17x411w7KC|小林|相机测试|日落|XJP_demo/,
   )
   console.log("运行日志来源、等级、失败阶段和隐私检查通过")
+  async function switches(autoReply, middleware) {
+    const { values, revision } = await client.settings.get(id)
+    await client.settings.update(id, { ...values, autoReply, middleware }, revision)
+  }
+  const link = "https://x.com/river/status/20?s=20"
+  assert.equal((await client.call(id, "incoming")).text, link)
+  await switches(false, true)
+  assert.deepEqual(await client.call(id, "miniapp"), [])
+  const incoming = await client.call(id, "incoming")
+  assert.equal(incoming.channel, "room")
+  assert.equal(incoming.thread, "thread")
+  assert.equal(incoming.segments.length, 2)
+  for (const part of incoming.segments) {
+    assert.equal(part.kind, "social-link-img:bili")
+    assert.equal(part.data.page, "2")
+    assert.equal(part.data.title, "相机测试")
+  }
+  assert.match(incoming.text, /相机测试/)
+  assert.doesNotMatch(incoming.text, /https?:/)
+  await switches(true, true)
+  assert.equal((await client.call(id, "send", "看看 " + link)).length, 1)
+  const combined = await client.call(id, "incoming")
+  assert.equal(combined.segments[1].kind, "social-link-img:x")
+  assert.ok(combined.segments[1].data.text.includes("The last word is visible."))
+  assert.match(combined.text, /^看看 .*光线/)
+  await switches(false, false)
+  assert.deepEqual(await client.call(id, "send", link), [])
+  assert.equal((await client.call(id, "incoming")).text, link)
+  console.log("两个开关的四种组合、下游摘要和消息段通过")
   await client.plugins.reload(id)
   await client.plugins.disable(id)
   console.log("NanoJS 通过，模拟会话返回", pages.length, "张图片")

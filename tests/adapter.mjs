@@ -5,6 +5,11 @@ import { example, response, tweet } from "./fixture"
 export default {
   setup(ctx) {
     const out = []
+    let incoming
+    ctx.on("bot.message", ({ text, segments, channel, thread }) => {
+      incoming = { text, segments, channel, thread }
+    })
+    ctx.action("incoming", () => incoming)
     let sample,
       reverse = false,
       broken = false

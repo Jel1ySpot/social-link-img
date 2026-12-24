@@ -1,9 +1,18 @@
-import { h, type Plugin, type Received } from "../pi-bot/sdk"
-import { conversation } from "./posts"
+import {
+  h,
+  type Plugin,
+  type Received,
+  type CustomSegment,
+  type Meta,
+  type Middleware,
+} from "../pi-bot/sdk"
+import { conversation, type Thread } from "./posts"
 import { detail } from "./x"
 import { CardError, images } from "./media"
 import { resolveVideo, videoDetail } from "./bili"
-import { shares } from "./shares"
+import { shares, scanShares } from "./shares"
+import { structured, replaceShares } from "./structured"
+import { createMask } from "./mask"
 import { card } from "./render"
 import { createResources } from "./takumi"
 import { fontManager } from "./fonts"
@@ -29,10 +38,15 @@ export default {
     const { values, log } = ctx
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
-    let resources: ReturnType<typeof createResources> | undefined = createResources()
+    const middleware = values.middleware === true
+    const autoReply = values.autoReply !== false
+    const mask = createMask()
+    let resources: ReturnType<typeof createResources> | undefined = autoReply
+      ? createResources(mask)
+      : undefined
     const rendering = () => {
       ctx.signal.throwIfAborted()
-      if (!resources) throw Error("卡片渲染器已关闭")
+      resources ??= createResources(mask)
       return { resources, fonts, blurSensitive: values.blurSensitive === true }
     }
     log?.debug("卡片插件已就绪")
@@ -77,71 +91,138 @@ export default {
       )
       return job
     })
-    ctx.on("bot.message", async (message, meta) => {
-      const matches = shares(message)
-      if (!matches.size) return
-      const posts = [...matches.values()].slice(0, maxLinks)
+    function enqueue(work: () => Promise<void>) {
       const queued = Date.now()
-      log?.debug(`识别到 ${matches.size} 条分享链接，排队处理 ${posts.length} 条`)
-      const signal = AbortSignal.any([ctx.signal, meta.signal])
-      const job = pending.then(async () => {
+      const job = pending.then(() => {
         log?.debug(`卡片任务排队 ${Date.now() - queued} ms`)
-        const seen = new Set<string>()
-        function duplicate(key: string) {
-          if (!seen.has(key)) return false
+        return work()
+      })
+      pending = job.catch(() => {})
+      return job
+    }
+
+    async function handle(
+      message: Received,
+      meta: Meta,
+      { matches, parts }: ReturnType<typeof scanShares>,
+      next?: Parameters<Middleware<"bot.message">>[1],
+    ) {
+      if (!matches.size) return next?.()
+      const posts = [...matches].slice(0, maxLinks)
+      log?.debug(`识别到 ${matches.size} 条分享链接，处理 ${posts.length} 条`)
+      const signal = AbortSignal.any([ctx.signal, meta.signal])
+      const replacements = new Map<string, CustomSegment>()
+      const seen = new Map<string, string>()
+      const replies: (() => Promise<void>)[] = []
+      // Bound the time downstream listeners wait for all lookups in this message.
+      const lookup = middleware ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : signal
+      for (const [key, share] of posts) {
+        if (lookup.aborted) break
+        const platform = share.platform === "x" ? "X" : "B 站"
+        const start = Date.now()
+        let stage = share.platform === "x" ? "获取帖子" : "解析视频链接"
+        let since = start
+        function advance(nextStage: string) {
+          const now = Date.now()
+          log?.debug(`${platform} 卡片${stage}完成，用时 ${now - since} ms`)
+          stage = nextStage
+          since = now
+        }
+        function duplicate(canonical: string) {
+          const prior = seen.get(canonical)
+          if (!prior) return false
+          const part = replacements.get(prior)
+          if (part) replacements.set(key, part)
           log?.debug("B 站卡片跳过重复视频分集")
           return true
         }
-        for (const share of posts) {
+        async function failed(error: unknown, deadline: AbortSignal) {
           if (signal.aborted) {
-            log?.debug("卡片任务已取消")
+            log?.debug(`${platform} 卡片在${stage}阶段取消`)
             return
           }
-          const platform = share.platform === "x" ? "X" : "B 站"
-          const start = Date.now()
-          let stage = share.platform === "x" ? "获取帖子" : "解析视频链接"
-          let since = start
-          function advance(next: string) {
-            const now = Date.now()
-            log?.debug(`${platform} 卡片${stage}完成，用时 ${now - since} ms`)
-            stage = next
-            since = now
-          }
-          const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+          const failure = `${platform} 卡片${stage}失败，耗时 ${Date.now() - start} ms`
+          if (deadline.aborted || (error instanceof Error && error.name === "TimeoutError"))
+            log?.warn(`${failure}，处理超时`)
+          else if (error instanceof CardError) {
+            const code = error.diagnostic
+            const detail =
+              typeof code === "number" ? "HTTP " + code : code === "会话配置无效" ? code : undefined
+            log?.warn(detail ? failure + "，" + detail : failure)
+          } else log?.error(failure)
+          if (!autoReply) return
+          const reason =
+            error instanceof CardError
+              ? error.message
+              : deadline.aborted
+                ? "处理超时。"
+                : "获取或发送图片失败。"
           try {
-            let thread
-            let id = share.id
-            if (share.platform === "bili") {
-              const target = await resolveVideo(ctx.fetch, share, deadline)
-              if (duplicate(target.id + ":" + target.page)) continue
-              advance("获取视频详情")
-              const post = await videoDetail(ctx.fetch, target, deadline)
-              const key = post.id + ":" + target.page
-              if (duplicate(key)) continue
-              seen.add(key)
-              id = post.id + (target.page > 1 ? "-p" + target.page : "")
-              thread = { posts: [post] }
-            } else {
-              thread = await conversation(
-                share.id,
-                (key) =>
-                  detail(
-                    ctx.fetch,
-                    values,
-                    key,
-                    deadline,
-                    key === share.id ? share.link : undefined,
-                  ),
-                depth,
-                deadline,
-              )
-            }
-            advance("下载图片")
-            const media = await images(ctx.fetch, thread, deadline)
+            await message.reply(platform + " 卡片 · " + reason, { quote: true })
+          } catch (replyError) {
+            if (!signal.aborted) log?.error(`${platform} 卡片错误提示发送失败`)
+            throw replyError
+          }
+        }
+
+        const deadline = AbortSignal.any([lookup, AbortSignal.timeout(90000)])
+        let thread: Thread
+        let id = share.id
+        try {
+          if (share.platform === "bili") {
+            const target = await resolveVideo(ctx.fetch, share, deadline)
+            const targetKey = target.id + ":" + target.page
+            if (duplicate(targetKey)) continue
+            advance("获取视频详情")
+            const post = await videoDetail(ctx.fetch, target, deadline)
+            const canonical = post.id + ":" + target.page
+            if (duplicate(canonical)) continue
+            seen.set(canonical, key)
+            seen.set(targetKey, key)
+            id = post.id + (target.page > 1 ? "-p" + target.page : "")
+            thread = { posts: [post] }
+          } else {
+            thread = await conversation(
+              share.id,
+              (target) =>
+                detail(
+                  ctx.fetch,
+                  values,
+                  target,
+                  deadline,
+                  target === share.id ? share.link : undefined,
+                ),
+              depth,
+              deadline,
+            )
+          }
+          deadline.throwIfAborted()
+        } catch (error) {
+          if (middleware && autoReply) replies.push(() => failed(error, deadline))
+          else await failed(error, deadline)
+          continue
+        }
+        if (middleware) {
+          try {
+            replacements.set(key, structured(thread, mask, values.blurSensitive === true))
+          } catch {
+            log?.warn(`${platform} 分享信息转换失败，保留原内容`)
+          }
+        }
+        if (!autoReply) continue
+        if (middleware) advance("等待卡片队列")
+        const send = async () => {
+          if (signal.aborted) return
+          advance("下载图片")
+          const timeout = middleware
+            ? AbortSignal.any([signal, AbortSignal.timeout(90000)])
+            : deadline
+          try {
+            const media = await images(ctx.fetch, thread, timeout)
             advance("渲染")
             const options = rendering()
-            const data = await card(thread, media, deadline, options)
-            deadline.throwIfAborted()
+            const data = await card(thread, media, timeout, options)
+            timeout.throwIfAborted()
             const fileId = options.resources.mask(id).replaceAll("*", "_")
             advance("发送")
             await message.reply([h.image(data, `${share.platform}-${fileId}.png`)], { quote: true })
@@ -149,40 +230,33 @@ export default {
               `${platform} 卡片已发送，${thread.posts.length} 条内容，${media.size} 个图片资源，耗时 ${Date.now() - start} ms`,
             )
           } catch (error) {
-            if (signal.aborted) {
-              log?.debug(`${platform} 卡片在${stage}阶段取消`)
-              return
-            }
-            const failure = `${platform} 卡片${stage}失败，耗时 ${Date.now() - start} ms`
-            if (deadline.aborted || (error instanceof Error && error.name === "TimeoutError"))
-              log?.warn(`${failure}，处理超时`)
-            else if (error instanceof CardError) {
-              const code = error.diagnostic
-              const detail =
-                typeof code === "number"
-                  ? "HTTP " + code
-                  : code === "会话配置无效"
-                    ? code
-                    : undefined
-              log?.warn(detail ? failure + "，" + detail : failure)
-            } else log?.error(failure)
-            const reason =
-              error instanceof CardError
-                ? error.message
-                : deadline.aborted
-                  ? "处理超时。"
-                  : "获取或发送图片失败。"
-            try {
-              await message.reply(platform + " 卡片 · " + reason, { quote: true })
-            } catch (replyError) {
-              if (!signal.aborted) log?.error(`${platform} 卡片错误提示发送失败`)
-              throw replyError
-            }
+            await failed(error, timeout)
           }
         }
+        if (middleware) replies.push(send)
+        else await send()
+      }
+      if (!next || signal.aborted) return
+      const { output, count } = replaceShares(message, parts, replacements)
+      if (count) log?.info(`已转换 ${count} 条分享链接`)
+      if (count < replacements.size) log?.warn("部分分享信息超出宿主限制或格式无效，已保留相应原文")
+      // Never put next() in the render queue or retry it when a downstream plugin fails.
+      const sending = replies.length
+        ? enqueue(async () => {
+            for (const reply of replies) await reply()
+          })
+        : undefined
+      await Promise.all([next(output), sending])
+    }
+    if (middleware) {
+      ctx.use("bot.message", (message, next, meta) =>
+        handle(message, meta, scanShares(message), next),
+      )
+    } else if (autoReply) {
+      ctx.on("bot.message", (message, meta) => {
+        const scan = scanShares(message)
+        if (scan.matches.size) return enqueue(() => handle(message, meta, scan))
       })
-      pending = job.catch(() => {})
-      await job
-    })
+    }
   },
 } satisfies Plugin
