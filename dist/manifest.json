@@ -2,8 +2,8 @@
   "api": 1,
   "id": "social-link-img",
   "name": "分享链接卡片",
-  "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转成图片卡片，附原文二维码。需要 Pi Bot v0.9.0 或更高版本。",
-  "version": "0.3.2",
+  "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转为带二维码的图片卡片，支持通过中间件向下游传递结构化消息和摘要。需要 Pi Bot v0.9.0 或更高版本。",
+  "version": "0.4.0",
   "settings": {
     "autoReply": {
       "type": "boolean",
