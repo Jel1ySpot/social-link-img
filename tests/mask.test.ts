@@ -1,11 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { readAsset } from "../src/assets"
-import { mask } from "../src/mask"
+import { createMask } from "../src/mask"
 import { inspectCard } from "./inspect"
 import type { Post, Thread } from "../src/posts"
 
 test("词库内每一条都能命中，重叠、重复、繁体、全角及带分隔符的写法全部遮盖", () => {
+  const mask = createMask()
   const words = readAsset("politics.txt").toString("utf8").trim().split("\n")
   assert.ok(words.length > 1400)
   for (const word of words) assert.match(mask(word), /^\*+$/)

@@ -1,6 +1,6 @@
 {
   "name": "social-link-img",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "directories": {
     "test": "tests"
   },
@@ -18,6 +18,7 @@
     "@types/node": "^24.19.5",
     "@types/pngjs": "^6.0.5",
     "chokidar": "^6.0.1",
+    "jsqr": "1.4.0",
     "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
@@ -27,6 +28,7 @@
   "dependencies": {
     "@takumi-rs/wasm": "2.23.2",
     "@twemoji/parser": "17.0.2",
-    "image-size": "2.4.0"
+    "image-size": "2.4.0",
+    "qrcode-generator": "2.0.4"
   }
 }

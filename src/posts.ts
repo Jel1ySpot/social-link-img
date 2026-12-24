@@ -10,6 +10,7 @@ export interface Post {
   avatar?: string
   verified: boolean
   sensitive?: boolean
+  video?: { page: number; duration: string }
   date: string
   blocks: Block[]
   quote?: Post

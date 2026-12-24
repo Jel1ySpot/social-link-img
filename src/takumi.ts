@@ -1,17 +1,23 @@
-import { initSync, Renderer, type Node, type ImageNode } from "@takumi-rs/wasm"
+import type { Node, ImageNode } from "@takumi-rs/wasm"
+import { createBindings } from "./bindings"
+import { createMask } from "./mask"
+import qrcode from "qrcode-generator"
 import { imageSize } from "image-size"
 import { unpack } from "./assets"
 import type { ImageInfo } from "./edges"
 import { icon, paths, theme } from "./style"
-import { CardError } from "./x"
+import { CardError } from "./media"
 
-let initialized = false
-export function initTakumi() {
-  if (initialized) return
+export function createResources() {
+  const { Renderer, initSync } = createBindings()
   try {
     const bytes = unpack("takumi.wasm.gz")
     initSync({ module: new WebAssembly.Module(bytes as Uint8Array<ArrayBuffer>) })
-    initialized = true
+    let paths: Record<string, string> | undefined
+    function graphics(): Record<string, string> {
+      return (paths ??= JSON.parse(new TextDecoder().decode(unpack("twemoji.json.gz"))))
+    }
+    return { Renderer, graphics, mask: createMask() }
   } catch (error) {
     if (/SIMD/i.test(String(error)))
       throw new CardError("当前宿主未启用 WebAssembly SIMD，无法加载 Takumi。")
@@ -35,6 +41,7 @@ export type Draw =
       striped?: boolean
       images: { image: ImageInfo; width: number }[]
     })
+  | { kind: "qr"; url: string; x: number; y: number; size: number }
   | { kind: "sprite"; key: string; x: number; y: number; size: number }
   | {
       kind: "text"
@@ -47,18 +54,9 @@ export type Draw =
       center: boolean
     }
 
-let emojiPaths: Record<string, string> | undefined
-function graphics(): Record<string, string> {
-  return (emojiPaths ??= JSON.parse(new TextDecoder().decode(unpack("twemoji.json.gz"))) as Record<
-    string,
-    string
-  >)
-}
-export function hasSprite(key: string) {
-  return Object.hasOwn(graphics(), key)
-}
+type Resources = ReturnType<typeof createResources>
 
-function svg(key: string) {
+function svg(key: string, graphics: Resources["graphics"]) {
   const isIcon = key.startsWith("icon-")
   const view = isIcon ? 24 : 36
   const body = isIcon ? icon(key.slice(5) as keyof typeof paths) : graphics()[key]
@@ -165,7 +163,13 @@ function gallery(op: Extract<Draw, { kind: "photo" }>, k: number): Node {
   }
 }
 
-function scene(draw: Draw[], width: number, height: number, family: string): Node {
+function scene(
+  draw: Draw[],
+  width: number,
+  height: number,
+  family: string,
+  graphics: Resources["graphics"],
+): Node {
   const k = width / 720
   const sprites = new Map<string, string>()
   const children = draw.map((op): Node => {
@@ -185,8 +189,28 @@ function scene(draw: Draw[], width: number, height: number, family: string): Nod
         },
       }
     const size = op.size * k
+    if (op.kind === "qr") {
+      const code = qrcode(0, "M")
+      code.addData(op.url)
+      code.make()
+      // Four quiet modules on each edge. Use integral pixels at normal card sizes.
+      const units = code.getModuleCount() + 8
+      const step = Math.max(2, Math.floor(size / units))
+      const side = Math.min(step * units, Math.round(size))
+      const offset = (size - side) / 2
+      const svg = code.createSvgTag(step)
+      return {
+        type: "image",
+        src: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
+        style: {
+          ...absolute(Math.round(x + offset), Math.round(y + offset), side, side),
+          borderRadius: Math.round(side * 0.11),
+          opacity: 0.62,
+        },
+      }
+    }
     if (op.kind === "sprite") {
-      if (!sprites.has(op.key)) sprites.set(op.key, svg(op.key))
+      if (!sprites.has(op.key)) sprites.set(op.key, svg(op.key, graphics))
       return { type: "image", src: sprites.get(op.key)!, style: absolute(x, y, size, size) }
     }
     const lineWidth = op.center ? size * 2 : Math.max(1, width - x)
@@ -224,8 +248,7 @@ const offline = {
     throw invalid()
   },
 }
-export function takumi() {
-  initTakumi()
+export function takumi({ Renderer, graphics, mask } = createResources()) {
   const renderer = new Renderer()
   const loaded = new Map<string, ImageInfo>()
   const samples = new Map<number, Uint8Array>()
@@ -280,7 +303,7 @@ export function takumi() {
   async function encode(draw: Draw[], width: number, layoutHeight: number, signal: AbortSignal) {
     signal.throwIfAborted()
     const height = Math.max(1, Math.round((layoutHeight * width) / 720))
-    const tree = scene(draw, width, height, family)
+    const tree = scene(draw, width, height, family, graphics)
     try {
       const data = await renderer.render(tree, {
         width,
@@ -297,6 +320,8 @@ export function takumi() {
     }
   }
   return {
+    mask,
+    hasSprite: (key: string) => Object.hasOwn(graphics(), key),
     photo,
     sample,
     fonts,

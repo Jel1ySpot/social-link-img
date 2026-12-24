@@ -1,4 +1,5 @@
-import { defineConfig } from "vite"
+import { build, defineConfig, normalizePath } from "vite"
+import { resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { readFile, readdir, lstat } from "node:fs/promises"
 
@@ -26,6 +27,32 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: { external: /^node:/, output: { codeSplitting: false } },
   },
   plugins: [
+    {
+      // wasm-bindgen keeps the instance and its memory views in module variables.
+      // Put the entire binding in a function, without eval or patching dependency internals.
+      name: "scoped-takumi",
+      async load(id) {
+        if (id !== normalizePath(resolve("src/bindings.ts"))) return
+        const result = await build({
+          configFile: false,
+          publicDir: false,
+          envDir: false,
+          logLevel: "silent",
+          build: {
+            write: false,
+            minify: false,
+            lib: { entry: id, formats: ["iife"], name: "Takumi" },
+          },
+        })
+        const { output } = Array.isArray(result) ? result[0] : result
+        if (output.length !== 1 || output[0].type !== "chunk")
+          throw Error("Takumi 必须打包为单个模块")
+        return `export function createBindings() {
+          ${output[0].code}
+          return Takumi.createBindings()
+        }`
+      },
+    },
     {
       name: "pi-bot-package",
       async generateBundle(_, bundle) {

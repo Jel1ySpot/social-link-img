@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { card } from "../src/render"
 import { inspectCard } from "./inspect"
 import { indexPosts, type Post } from "../src/posts"
-import { images } from "../src/x"
+import { images } from "../src/media"
 import { tweet, response } from "./fixture"
 import { png, strip } from "./png"
 

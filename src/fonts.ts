@@ -1,5 +1,5 @@
 import { host, readAsset, unpack } from "./assets"
-import { readBytes } from "./x"
+import { readBytes } from "./media"
 import type { Context } from "../pi-bot/sdk"
 
 interface Face {
@@ -21,14 +21,8 @@ export interface FontStatus {
   primary: string
   fonts: { id: string; name: string; size: number; installed: boolean }[]
 }
-let catalog: Catalog | undefined
-function directory() {
-  return (catalog ??= JSON.parse(readAsset("noto.json").toString("utf8")) as Catalog)
-}
-const bundled = new Map<string, Uint8Array>()
-function builtin(file: string) {
-  if (!bundled.has(file)) bundled.set(file, unpack(file))
-  return bundled.get(file)!
+function directory(): Catalog {
+  return JSON.parse(readAsset("noto.json").toString("utf8"))
 }
 
 // The generated ranges omit glyphs already available from the bundled fonts.
@@ -47,11 +41,19 @@ function needed(face: Face, points: Set<number>) {
   return false
 }
 export function fontBuffers(points: Set<number>, manager?: ReturnType<typeof fontManager>) {
+  const { bundled, extras } = manager ?? {
+    bundled: new Map<string, Uint8Array>(),
+    extras: directory().extras,
+  }
+  function builtin(file: string) {
+    if (!bundled.has(file)) bundled.set(file, unpack(file))
+    return bundled.get(file)!
+  }
   const primary = manager?.primary()
   const buffers: Uint8Array[] = []
   if (primary) buffers.push(primary.bytes)
   buffers.push(builtin("NotoSansSC.ttf.gz"))
-  for (const face of directory().extras)
+  for (const face of extras)
     if (primary?.name !== face.name && needed(face, points)) buffers.push(builtin(face.file))
   manager?.fallbacks(points, buffers, primary?.name)
   return { fontBuffers: buffers, defaultFontFamily: primary?.name ?? "Noto Sans SC" }
@@ -61,7 +63,7 @@ export function fontManager(
   ctx: Pick<Context, "action" | "ui" | "signal" | "fetch" | "dataPath" | "get" | "set">,
 ) {
   const { fs, path, crypto } = host!
-  const { revision, fonts } = directory()
+  const { revision, fonts, extras } = directory()
   const folder = path.join(ctx.dataPath, "fonts")
   const file = (f: Download) => path.join(folder, f.id + ".ttf")
   const valid = (bytes: Uint8Array, f: Download) =>
@@ -77,7 +79,8 @@ export function fontManager(
     if (!installed.has(face.id)) return
     try {
       const bytes = fs.readFileSync(file(face))
-      if (valid(bytes, face)) return new Uint8Array(bytes)
+      if (valid(bytes, face))
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     } catch {}
     installed.delete(face.id)
   }
@@ -132,6 +135,8 @@ export function fontManager(
     }
   })
   return {
+    extras,
+    bundled: new Map<string, Uint8Array>(),
     primary() {
       if (!installed.has(selected)) return
       const face = find(selected)

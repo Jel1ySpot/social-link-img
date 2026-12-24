@@ -19,6 +19,25 @@ export default {
       await receive({ id: "msg", channel: "room", thread: "thread", author: "test", text })
       return out
     })
+    ctx.action("miniapp", async () => {
+      out.length = 0
+      const data = JSON.stringify({
+        app: "com.tencent.miniapp_01",
+        meta: { detail_1: { qqdocurl: "https://b23.tv/AbCde" } },
+      })
+      await receive({
+        id: "qq",
+        channel: "room",
+        thread: "thread",
+        author: "test",
+        text: "[小程序]",
+        segments: [
+          { type: "custom", kind: "onebot:json", data: { data } },
+          { type: "text", text: "https://www.bilibili.com/video/BV17x411w7KC?p=2" },
+        ],
+      })
+      return out
+    })
     ctx.action("reverse-images", async () => {
       reverse = true
       out.length = 0
@@ -74,6 +93,34 @@ export default {
     return plugin.setup({
       ...ctx,
       async fetch(url, init) {
+        if (
+          !url.startsWith("https://x.com/") &&
+          (init.headers?.cookie || init.headers?.authorization || init.headers?.["x-csrf-token"])
+        )
+          throw Error("unexpected X session")
+        if (url === "https://b23.tv/AbCde" && init.redirect === "manual")
+          return new Response(null, {
+            status: 302,
+            headers: {
+              location: "https://www.bilibili.com/video/BV17x411w7KC?p=2&share_source=qq",
+            },
+          })
+        if (url === "https://api.bilibili.com/x/web-interface/view?bvid=BV17x411w7KC")
+          return Response.json({
+            code: 0,
+            data: {
+              bvid: "BV17x411w7KC",
+              title: "相机测试",
+              owner: { name: "小林", mid: 12 },
+              pages: [{}, { duration: 83, part: "日落" }],
+              pic: "http://i0.hdslb.com/bfs/archive/demo.jpg",
+              stat: { coin: 12, view: 450 },
+            },
+          })
+        if (url === "https://i0.hdslb.com/bfs/archive/demo.jpg")
+          return new Response(Buffer.from(__EDGE_SAMPLES__[0], "base64"), {
+            headers: { "content-type": "image/png" },
+          })
         if (url.startsWith("https://pbs.twimg.com/")) {
           if (init.headers) throw Error("unexpected media credentials")
           if (broken && url.includes("/b.png")) return new Response(null, { status: 404 })

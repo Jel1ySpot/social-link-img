@@ -1,13 +1,13 @@
 # 分享链接卡片
 
-Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X 帖子，引用原消息发送 PNG 卡片。保留原会话、话题和消息，其他插件仍能收到原消息。解析帖子只调用 X 的 TweetDetail 和图片域名，手动下载字体时另行访问 Google Fonts 官方仓库。
+Pi Bot 服务端插件 `social-link-img`。识别消息里的 X 帖子和 B 站视频，支持 QQ 小程序分享。通过 Takumi 生成 PNG 卡片，引用原消息发回原会话和话题，其他插件仍能收到原消息。
 
 ## 启用
 
 1. 使用支持 WebAssembly SIMD 的 NanoJS。插件通过 Takumi WASM 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
 2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.js` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
-3. 在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
-4. 在已接入支持图片发送的 Bot 会话中发送 `https://x.com/用户名/status/帖子ID`。也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
+3. 只使用 B 站预览时无需登录。要预览 X 帖子，在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
+4. 在已接入支持图片发送的 Bot 会话中分享 B 站视频，或发送 `https://x.com/用户名/status/帖子ID`。X 也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
 
 | 明文输入框               | 填写内容                                                          |
 | ------------------------ | ----------------------------------------------------------------- |
@@ -24,7 +24,15 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 从 0.1.1 升级时，宿主会清空由密钥改为普通文本的字段，原数字字段恢复为默认值。请在升级后重新检查设置。
 
-## 请求与显示
+## B 站视频与 QQ 小程序
+
+- 支持 `www.bilibili.com/video/BV17x411w7KC`、移动版视频页、独立的 BV 或 AV 号，以及 `b23.tv`、`bili22.cn`、`bili23.cn`、`bili33.cn`、`bili2233.cn` 视频短链。分 P 链接保留 `?p=数字`。同一消息内按视频和分 P 去重，和 X 共用链接数量上限。
+- QQ 的 OneBot 适配器可传入 `onebot:json`、`onebot:xml` 和 `onebot:share`。插件读取分享地址、BV 号或小程序视频路径，从 B 站公开接口获取标题、UP 主、封面、时长、分 P、简介和统计。仅预览视频稿件，不下载视频。
+- 请求通过宿主 `ctx.fetch` 发送，不附加 X 会话。短链最多展开三跳，只请求允许的短链域名。视频详情请求 `api.bilibili.com/x/web-interface/view`，响应上限 2 MiB。头像和封面只从 `i数字.hdslb.com` 下载。视频不可用、分 P 不存在或图片加载失败时回复错误。
+
+右上角的圆角灰底二维码由插件本地生成。B 站指向保留分 P 的 BV 视频页，X 主帖、上文和引用各自指向对应的帖子。分享跟踪参数不会写入二维码。如果帖子或视频 ID 被词表打码，该卡片省略二维码。
+
+## X 请求与显示
 
 - `src/query.ts` 默认使用 `aUKBHJiWfuwX9tKsR-UKhg/TweetDetail` 模板。分别编码 `variables`、`features` 和 `fieldToggles`，让 X 返回主帖与引用帖的 `note_tweet` 长文及浏览数。仅允许更改操作 ID。404 时检查链接与查询 ID，401 或 403 时检查同一会话的三个字段和访问权限，429 时等待限流结束。
 - TweetDetail 使用 `Accept: */*`、`Accept-Language: zh-CN,zh;q=0.9,zh-TW;q=0.8`、`Content-Type: application/json`、`Cache-Control: no-cache`、`Pragma: no-cache` 和 `Priority: u=1, i`。`Referer` 保留原分享链接的参数和相册路径，补查上文时使用 `https://x.com/i/status/帖子ID`。另带三个会话请求头以及 `X-Twitter-Active-User`、`X-Twitter-Auth-Type` 和 `X-Twitter-Client-Language`。
@@ -60,12 +68,17 @@ Pi Bot 服务端插件 `social-link-img`。从 `bot.message` 文本中查找 X �
 
 ## 内置渲染器
 
+每个插件实例独立持有 Takumi 的 WASM 实例、解压字体、Twemoji 路径和词库。Vite 将 Takumi 的绑定代码打包到工厂函数内，避免旧模块缓存长期持有 WASM 内存。每张卡片完成后释放对应的 Renderer。插件停用或重载时，先等待已取消的队列结束，再清空字体缓存并解除对渲染资源的引用。
+
+`npm run test:nano` 在临时宿主中连续重载并渲染四次，比较垃圾回收后的堆占用，并检查停用后是否接近加载前的基线。测试同时打印 RSS，内存分配器保留的可复用页面可能使 RSS 延迟下降。只有测试宿主开启显式垃圾回收。
+
 同一帖有多张图片时，插件按原顺序比较每一对相邻图片的左右边缘。每侧采样 10 列像素，沿高度分成 128 个区块，比较接缝色差、边缘内的颜色变化、亮度梯度和错开位置后的色差。只有全部接缝连续才会将图片等比缩放到相同高度后横拼，无需等宽。整组宽高比严格大于 20:9 时顺时针旋转 90°。纯色、白边、透明区域等情况可能无法可靠判断，证据不足时整帖纵排。头像不参与判断，回复链中各帖与引用帖独立判断。支持 JPEG、PNG 及 GIF 静态预览，单图最多 2000 万像素。每张卡片使用独立的 Takumi 实例。采样时只输出原图两侧的像素，绘制时保留原图尺寸，通过 CSS transform 缩放和旋转。采样、绘制及缩小重试共享解码缓存，缓存逐出后可能需要重新解码。为限制内存占用，去重后解码总量上限为 6400 万像素，超限时只发送错误提示。字库及 Twemoji 未覆盖的字符可能缺字。
 
 - [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 使用 SIL OFL 1.1，随包提供 `assets/OFL.txt`。使用 fontTools 4.61.1 将可变字体固定为 `wght=450`，以 `gzip -9n` 压缩。
 - 其余内置 CJK 字形使用同一份 OFL 许可。用 fontTools 4.61.1 执行 `python3 scripts/noto.py`，从固定版本生成补充字形和下载索引。
 - [Twemoji 17.0.3](https://github.com/jdecked/twemoji/tree/v17.0.3) 图形由 Twitter, Inc. 和其他贡献者制作，采用 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。内置 4,009 个 SVG 表情。解析器为 MIT 许可。许可见 `assets/Twemoji-LICENSE.txt` 和 `assets/Twemoji-parser-LICENSE.txt`。重新生成时将[源码归档](https://codeload.github.com/jdecked/twemoji/tar.gz/refs/tags/v17.0.3) 保存到 `.test/twemoji.tgz` 后运行 `python3 scripts/twemoji.py`。
 - [Takumi 2.23.2](https://github.com/kane50613/takumi) 使用 MIT 许可，见 `assets/Takumi-LICENSE.txt`。运行时加载 `assets/takumi.wasm.gz`，由 `gzip -9nc node_modules/@takumi-rs/wasm/pkg/takumi_wasm_bg.wasm > assets/takumi.wasm.gz` 生成。
+- [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 用于离线生成二维码，许可见 `assets/qrcode-generator-LICENSE.txt`。
 - [image-size](https://github.com/image-size/image-size) 用于读取图片尺寸，许可见 `assets/image-size-LICENSE.txt`。
 
 ## WSL 开发验证
@@ -82,4 +95,4 @@ npm run test:nano
 TEST_NOTO_DOWNLOAD=1 npm run test:nano
 ```
 
-`preview` 使用合成数据和两张纯色图片，在 `.test/` 生成单张长图示例。`test:nano` 使用 `PI_BOT_BINARY` 指定的宿主，默认使用相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查明文回显、数量校验、会话头、单图回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。
+`preview` 使用合成数据和两张纯色图片，在 `.test/` 生成单张长图示例。`test:nano` 使用 `PI_BOT_BINARY` 指定的宿主，默认使用相邻的 `../pi-bot/dist-nano/pi-bot`，在临时数据目录中启动宿主，加载发布包及模拟适配器，检查 QQ 小程序、视频短链、跨格式去重、明文回显、数量校验、会话头、单图回复、重载和停用。测试不使用真实账号，也不向实际聊天发送内容。

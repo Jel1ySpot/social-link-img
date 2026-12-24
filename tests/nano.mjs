@@ -22,12 +22,17 @@ const child = spawn(
   ["--port", String(port), "--data_path", root],
   {
     cwd: root,
-    env: { ...process.env, PI_BOT_KEY: key, NANOJS_EXTRACT_DIR: join(root, "cache") },
+    env: {
+      ...process.env,
+      NODE_OPTIONS: "--expose-gc",
+      PI_BOT_KEY: key,
+      NANOJS_EXTRACT_DIR: join(root, "cache"),
+    },
     stdio: ["ignore", "pipe", "inherit"],
   },
 )
 const exit = once(child, "close")
-const timer = setTimeout(() => child.kill("SIGKILL"), 90000)
+const timer = setTimeout(() => child.kill("SIGKILL"), 150000)
 try {
   await Promise.race([
     once(child.stdout, "data"),
@@ -45,9 +50,46 @@ try {
     manifest.files["plugin.js"] = createHash("sha256").update(js).digest("hex")
     assert.ok((await client.plugins.push(token, { manifest, files })).running)
   }
+  // Observe the host from a separate fixture so the real plugin can be stopped and collected.
+  const observer = await client.plugins.develop("memory-probe")
+  const js = Buffer.from(`export default {setup(ctx){
+    ctx.action("sample", () => {
+      globalThis.gc()
+      return process.memoryUsage()
+    })
+  }}`)
+  await client.plugins.push(observer.token, {
+    manifest: {
+      id: observer.id,
+      name: observer.id,
+      api: 1,
+      version: "1.0.0",
+      description: "",
+      files: { "plugin.js": createHash("sha256").update(js).digest("hex") },
+    },
+    files: { "plugin.js": js },
+  })
+  async function sample(label) {
+    const { heapUsed, rss } = await client.call(observer.id, "sample")
+    const mib = (n) => (n / 1048576).toFixed(1)
+    console.log(`${label} 堆 ${mib(heapUsed)} MiB，RSS ${mib(rss)} MiB`)
+    return heapUsed
+  }
+  const baseline = await sample("加载前")
   await install(await readFile("dist/plugin.js"))
   const probe = await client.call(id, "test-render", {})
   assert.ok(probe.ok && probe.pages === 1 && probe.bytes > 0)
+  const first = await sample("首次渲染")
+  // Allow a few MiB for cached ESM revisions. RSS can include reusable allocator pages.
+  const tolerance = 12 * 1024 * 1024
+  for (let i = 1; i <= 4; i++) {
+    await client.plugins.reload(id)
+    assert.deepEqual(await client.call(id, "test-render", {}), probe)
+    assert.ok((await sample(`重载渲染 ${i}`)) < first + tolerance, "旧渲染资源仍被持有")
+  }
+  await client.plugins.disable(id)
+  assert.ok((await sample("停用后")) < baseline + tolerance, "停用未释放渲染资源")
+  await client.plugins.enable(id)
   const catalog = await client.call(id, "fonts")
   assert.equal(catalog.primary, "")
   assert.ok(catalog.fonts.some((f) => f.id === "notosansjp" && !f.installed))
@@ -105,6 +147,11 @@ try {
   })
   await install(Buffer.from((Array.isArray(result) ? result[0] : result).output[0].code))
   assert.deepEqual(await client.call(id, "send", "hello"), [])
+  const bili = await client.call(id, "miniapp", {})
+  assert.equal(bili.length, 1, JSON.stringify(bili))
+  assert.deepEqual(bili[0].slice(0, 3), ["qq", "thread", "bili-BV17x411w7KC-p2.png"])
+  assert.match(bili[0][3], /^data:image\/png;base64,iVBORw0KGgo/)
+  console.log("QQ 小程序短链、分 P、跨格式去重与图片回复通过")
   const pages = await client.call(id, "send", "https://x.com/river/status/20?s=20")
   assert.equal(pages.length, 1, JSON.stringify(pages))
   for (const [quote, thread, name, src] of pages) {

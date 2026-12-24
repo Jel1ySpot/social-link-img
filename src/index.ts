@@ -1,21 +1,13 @@
 import { h, type Plugin, type Received } from "../pi-bot/sdk"
 import { conversation } from "./posts"
-import { CardError, detail, images, sharePattern } from "./x"
+import { detail } from "./x"
+import { CardError, images } from "./media"
+import { resolveVideo, videoDetail } from "./bili"
+import { shares } from "./shares"
 import { card } from "./render"
-import { initTakumi } from "./takumi"
-import { mask } from "./mask"
+import { createResources } from "./takumi"
 import { fontManager } from "./fonts"
 import { mount } from "./font-ui"
-
-function shares(message: Pick<Received, "segments" | "text">) {
-  const text =
-    message.segments?.map((s) => (s.type === "text" ? s.text : " ")).join("") ?? message.text
-  const found = new Map<string, string>()
-  for (const [match, id] of text.matchAll(sharePattern)) {
-    if (id && !found.has(id)) found.set(id, match.replace(/[.:?]+$/, ""))
-  }
-  return found
-}
 
 export function links(message: Pick<Received, "segments" | "text">) {
   return [...shares(message).keys()]
@@ -33,14 +25,23 @@ function limit(value: unknown, fallback: number, maximum: number, label: string)
 export default {
   mount,
   setup(ctx) {
-    initTakumi()
     const fonts = fontManager(ctx)
     const { values } = ctx
-    const rendering = { fonts, blurSensitive: values.blurSensitive === true }
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
-    // Serialize heavy renders across incoming messages. A stopped scope cancels queued jobs too.
+    let resources: ReturnType<typeof createResources> | undefined = createResources()
+    const rendering = () => {
+      ctx.signal.throwIfAborted()
+      if (!resources) throw Error("卡片渲染器已关闭")
+      return { resources, fonts, blurSensitive: values.blurSensitive === true }
+    }
+    // Drain queued work before dropping the binding, sprites, dictionary and font buffers.
     let pending = Promise.resolve()
+    ctx.dispose(async () => {
+      await pending
+      resources = undefined
+      fonts.bundled.clear()
+    })
     ctx.action("test-render", async (_, request) => {
       const signal = AbortSignal.any([ctx.signal, request, AbortSignal.timeout(15000)])
       const job = pending.then(async () => {
@@ -60,7 +61,7 @@ export default {
           },
           new Map(),
           signal,
-          rendering,
+          rendering(),
         )
         const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
         if (data.readUInt32BE(0) !== 0x89504e47) throw new CardError("无效的卡片图片")
@@ -73,25 +74,47 @@ export default {
       return job
     })
     ctx.on("bot.message", async (message, meta) => {
-      const posts = [...shares(message)].slice(0, maxLinks)
+      const posts = [...shares(message).values()].slice(0, maxLinks)
       if (!posts.length) return
       const signal = AbortSignal.any([ctx.signal, meta.signal])
       const job = pending.then(async () => {
-        for (const [id, link] of posts) {
+        const seen = new Set<string>()
+        for (const share of posts) {
           if (signal.aborted) return
           const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)])
           try {
-            const thread = await conversation(
-              id,
-              (key) => detail(ctx.fetch, values, key, deadline, key === id ? link : undefined),
-              depth,
-              deadline,
-            )
+            let thread
+            let id = share.id
+            if (share.platform === "bili") {
+              const target = await resolveVideo(ctx.fetch, share, deadline)
+              if (seen.has(target.id + ":" + target.page)) continue
+              const post = await videoDetail(ctx.fetch, target, deadline)
+              const key = post.id + ":" + target.page
+              if (seen.has(key)) continue
+              seen.add(key)
+              id = post.id + (target.page > 1 ? "-p" + target.page : "")
+              thread = { posts: [post] }
+            } else {
+              thread = await conversation(
+                share.id,
+                (key) =>
+                  detail(
+                    ctx.fetch,
+                    values,
+                    key,
+                    deadline,
+                    key === share.id ? share.link : undefined,
+                  ),
+                depth,
+                deadline,
+              )
+            }
             const media = await images(ctx.fetch, thread, deadline)
-            const data = await card(thread, media, deadline, rendering)
+            const options = rendering()
+            const data = await card(thread, media, deadline, options)
             deadline.throwIfAborted()
-            const fileId = mask(id).replaceAll("*", "_")
-            await message.reply([h.image(data, `x-${fileId}.png`)], { quote: true })
+            const fileId = options.resources.mask(id).replaceAll("*", "_")
+            await message.reply([h.image(data, `${share.platform}-${fileId}.png`)], { quote: true })
           } catch (error) {
             if (signal.aborted) return
             const reason =
@@ -100,13 +123,14 @@ export default {
                 : deadline.aborted
                   ? "处理超时。"
                   : "获取或发送图片失败。"
-            await message.reply("X 卡片 · " + reason, { quote: true })
+            await message.reply((share.platform === "x" ? "X" : "B 站") + " 卡片 · " + reason, {
+              quote: true,
+            })
           }
         }
       })
       pending = job.catch(() => {})
       await job
     })
-    ctx.dispose(() => pending)
   },
 } satisfies Plugin

@@ -1,5 +1,5 @@
 import { mediaLimit } from "../pi-bot/sdk"
-import { CardError } from "./x"
+import { CardError } from "./media"
 
 // The card has a fixed layout width of 720 units.
 export async function fitCard(

@@ -2,8 +2,8 @@
   "api": 1,
   "id": "social-link-img",
   "name": "分享链接卡片",
-  "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.2.1",
+  "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转成图片卡片，附原文二维码。",
+  "version": "0.3.0",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -46,7 +46,7 @@
     }
   },
   "files": {
-    "plugin.js": "4a78006725c19ee84680d0e7d1ff5f8f325e3feebe1a2689df400d02b60e8809",
+    "plugin.js": "2a20552f7ce8304f8a659e1a2c65278256942b74079dd5ab8480aa873464bbb2",
     "assets/Geist-OFL.txt": "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4",
     "assets/NotoSansJP.ttf.gz": "78aafa57feb4a5cfbc08d05a7610319e257e96af9cbc7f5ccd23bf315069ce56",
     "assets/NotoSansKR.ttf.gz": "3bb1d2f89c6eeacca48a9ca936a2855ced66556477297df5ce0ea3fe0cbf29be",
@@ -60,6 +60,7 @@
     "assets/image-size-LICENSE.txt": "3109783dad7527b490aabc49c3cb148573c19b41b843e70cf9388a93f3d7fccd",
     "assets/noto.json": "0ad192b0d1826948800e4cf02d92d85c02959a0ffc89df0c608e2eac3d45fe83",
     "assets/politics.txt": "15f26bbc011db19437ffa5caff76a00a18e42796bff773447d657520c27092a4",
+    "assets/qrcode-generator-LICENSE.txt": "37c251e086b685b4e5ff5b20039eb910fd70592187c020af1170f1c85054340a",
     "assets/takumi.wasm.gz": "5a57341ec2c7bd39898f7c1fd9a62f54ac1c1605f08b1b915ee04700971b2b69",
     "assets/twemoji.json.gz": "cff7d1ec026fa10c597adaf8b77b393324df0f459b1a064b70ed7567d0872f6c"
   }

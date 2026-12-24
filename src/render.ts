@@ -1,10 +1,10 @@
-import { takumi, hasSprite, type Draw } from "./takumi"
+import { takumi, type createResources, type Draw } from "./takumi"
 import { characters, emoji } from "./emoji"
 import { fontBuffers, type fontManager } from "./fonts"
-import { mask, maskThread } from "./mask"
-import { mediaUrls } from "./x"
+import { maskThread } from "./mask"
+import { mediaUrls } from "./media"
 import { canJoin, type ImageInfo } from "./edges"
-import { theme, footer } from "./style"
+import { theme, footer, sourceUrl } from "./style"
 import { fitCard } from "./size"
 import type { Picture, Post, Thread } from "./posts"
 
@@ -66,7 +66,8 @@ export async function layoutCard(
     signal?.throwIfAborted()
     measured.set(url, engine.photo(media.get(url)))
   }
-  const thread = maskThread(input)
+  const { mask, hasSprite } = engine
+  const thread = maskThread(input, mask)
   const { text: ink, muted } = theme
   const points = new Set<number>()
   const draw: Draw[] = []
@@ -142,7 +143,7 @@ export async function layoutCard(
     const x = margin + padding,
       width = 720 - 2 * x
     const side = quoted ? 56 : 82,
-      mark = quoted ? 35 : 54
+      mark = quoted ? 58 : 82
     const name = p.name || p.handle || "X"
     const avatar = p.avatar && measured.get(p.avatar)
     const panel = {
@@ -157,10 +158,10 @@ export async function layoutCard(
     }
     draw.push(panel)
     let y = top + padding + (quoted ? 0 : 6)
-    function paragraph(text: string, size: number, color = ink, gap = 12) {
+    function paragraph(text: string, size: number, color = ink, gap = 12, bold = false) {
       const lineHeight = Math.round(size * 1.42)
       for (const line of wrap(text, width, size)) {
-        if (line) label(x, y + size, line, size, color)
+        if (line) label(x, y + size, line, size, color, "start", bold)
         y += line ? lineHeight : Math.ceil(size * 0.7)
       }
       y += gap
@@ -194,6 +195,14 @@ export async function layoutCard(
         rotate ? "rotate" : "photo",
         blurSensitive && p.sensitive,
       )
+      if (p.video?.duration && h >= 60) {
+        const badge = p.video.duration
+        const bw = badge.length * 12 + 20
+        const bx = x + (width + w) / 2 - bw - 14
+        const by = y + h - 48
+        draw.push({ kind: "rect", x: bx, y: by, w: bw, h: 34, radius: 9, fill: "#000000c9" })
+        label(bx + bw / 2, by + 24, badge, 19, "#ffffff", "middle", true)
+      }
       y += h + 10
       for (const pic of row) if (pic.label) paragraph(mask(pic.label) + " · 预览", 17, muted)
     }
@@ -204,12 +213,23 @@ export async function layoutCard(
       draw.push({ kind: "rect", x, y, w: side, h: side, radius: 12, fill: theme.border })
       label(x + side / 2, y + side / 2 + 10, characters(name)[0]!, 30, ink, "middle")
     }
-    symbol("x", x + width - mark - 12, y + (side - mark) / 2, mark)
+    if (!p.id.includes("*"))
+      draw.push({
+        kind: "qr",
+        url: sourceUrl(p),
+        x: x + width - mark,
+        y: y + (side - mark) / 2,
+        size: mark,
+      })
     const authorX = x + side + 14,
       nameSize = quoted ? 21 : 28
     const nameWidth = width - side - mark - 50
     const names = wrap(name + (p.verified ? " ✓" : ""), nameWidth, nameSize)
-    const handles = wrap("@" + p.handle, nameWidth, nameSize - 1)
+    const handles = wrap(
+      p.video ? "哔哩哔哩" + (p.handle ? "  ·  UID " + p.handle : "") : "@" + p.handle,
+      nameWidth,
+      p.video ? 20 : nameSize - 1,
+    )
     const line = Math.round(nameSize * 1.35)
     y += Math.max(0, (side - (names.length + handles.length) * line) / 2)
     for (const str of names) {
@@ -217,7 +237,7 @@ export async function layoutCard(
       y += line
     }
     for (const str of handles) {
-      label(authorX, y + nameSize - 1, str, nameSize - 1, muted)
+      label(authorX, y + nameSize - 1, str, p.video ? 20 : nameSize - 1, muted)
       y += line
     }
     y = Math.max(y, headerY + side) + (quoted ? 12 : 18)
@@ -232,6 +252,15 @@ export async function layoutCard(
           if (block.pictures[0] === pictures[0]) photos(pictures)
         } else for (const picture of block.pictures) photos([picture])
       } else {
+        if (p.video && block.style === "title") {
+          paragraph(block.text, 28, ink, 10, true)
+          continue
+        }
+        if (p.video && !block.style) {
+          y += 6
+          paragraph(block.text, 21, "#c7c7ce", 8)
+          continue
+        }
         const size =
           block.style === "heading" || block.style === "title"
             ? 30
@@ -313,10 +342,14 @@ export async function card(
   thread: Thread,
   media: Map<string, string>,
   signal: AbortSignal,
-  options: { fonts?: ReturnType<typeof fontManager>; blurSensitive?: boolean } = {},
+  options: {
+    resources?: ReturnType<typeof createResources>
+    fonts?: ReturnType<typeof fontManager>
+    blurSensitive?: boolean
+  } = {},
 ) {
   signal.throwIfAborted()
-  const engine = takumi()
+  const engine = takumi(options.resources)
   try {
     const { draw, height, points } = await layoutCard(
       thread,

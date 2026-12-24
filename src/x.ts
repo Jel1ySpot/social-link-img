@@ -1,8 +1,7 @@
-import { indexPosts, type Thread, type Post } from "./posts"
+import { CardError, readBytes, userAgent } from "./media"
+import { indexPosts } from "./posts"
 import { detailURL } from "./query"
 import type { Values } from "../pi-bot/sdk"
-
-export class CardError extends Error {}
 
 export function session(values: Readonly<Values>) {
   const cookie = String(values.cookie ?? "")
@@ -32,25 +31,6 @@ export function session(values: Readonly<Values>) {
   }
 }
 
-export async function readBytes(res: Response, max: number) {
-  const reader = res.body?.getReader()
-  if (!reader) throw Error("无响应体")
-  const chunks: Uint8Array[] = []
-  let size = 0
-  try {
-    if (Number(res.headers.get("content-length")) > max) throw Error("响应过大")
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) return Buffer.concat(chunks, size)
-      size += value.byteLength
-      if (size > max) throw Error("响应过大")
-      chunks.push(value)
-    }
-  } finally {
-    await reader.cancel().catch(() => {})
-  }
-}
-
 export const sharePattern =
   /(?<![\w./@%?=&-])(?:https?:\/\/)?(?:(?:www|mobile)\.)?x\.com\/(?:[a-z0-9_]{1,15}\/status(?:es)?|i\/web\/status)\/([1-9]\d{0,19})(?![\w-])(?:\/(?:photo|video)\/\d+)?\/?(?:[?#][a-z0-9_~%&=+.:/?#-]*)?/gi
 
@@ -75,8 +55,7 @@ export async function detail(
     signal: AbortSignal.any([signal, AbortSignal.timeout(18000)]),
     headers: {
       ...headers,
-      "user-agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+      "user-agent": userAgent,
       accept: "*/*",
       "accept-language": "zh-CN,zh;q=0.9,zh-TW;q=0.8",
       "cache-control": "no-cache",
@@ -99,74 +78,4 @@ export async function detail(
   const index = indexPosts(data)
   if (!index.has(id)) throw new CardError("X 未返回可分享的帖子，请检查链接、会话或可见范围。")
   return index
-}
-
-function imageRequests(url: URL) {
-  if (url.pathname.startsWith("/profile_images/")) {
-    const fallback = url.href
-    url.pathname = url.pathname.replace(
-      /_(normal|mini|bigger|48x48|73x73|96x96|200x200)(?=\.[a-z0-9]+$|$)/i,
-      "_400x400",
-    )
-    return url.href === fallback ? [fallback] : [url.href, fallback]
-  }
-  if (url.pathname.startsWith("/media/") || url.pathname.startsWith("/article_images/")) {
-    url.pathname = url.pathname.replace(/:(?:orig|large|medium|small|thumb)$/i, "")
-    url.searchParams.set("name", "large")
-  }
-  return [url.href]
-}
-
-export function mediaUrls(thread: Thread) {
-  const urls = new Set<string>()
-  function collect(post: Post) {
-    for (const block of post.blocks)
-      if ("pictures" in block) for (const p of block.pictures) urls.add(p.url)
-    if (post.quote) collect(post.quote)
-    if (post.avatar) urls.add(post.avatar)
-  }
-  thread.posts.forEach(collect)
-  return urls
-}
-
-// Images are fetched independently, without Cookie, Authorization or cross-host redirects.
-export async function images(fetch: typeof globalThis.fetch, thread: Thread, signal: AbortSignal) {
-  const urls = mediaUrls(thread)
-  const results = new Map<string, string>()
-  const queue = urls.values()
-  const MiB = 1024 * 1024
-  let remaining = 32 * MiB
-  async function worker() {
-    for (const original of queue) {
-      signal.throwIfAborted()
-      if (remaining <= 0) break
-      if (!URL.canParse(original)) continue
-      const url = new URL(original)
-      if (url.origin !== "https://pbs.twimg.com" || url.username || url.password) continue
-      for (const href of imageRequests(url)) {
-        try {
-          const res = await fetch(href, {
-            redirect: "error",
-            signal: AbortSignal.any([signal, AbortSignal.timeout(12000)]),
-          })
-          const type = res.headers.get("content-type")?.split(";")[0]?.toLowerCase()
-          if (!res.ok || !type || !/^image\/(jpeg|png|gif)$/.test(type)) {
-            await res.body?.cancel()
-            continue
-          }
-          const bytes = await readBytes(res, Math.min(8 * MiB, remaining))
-          if (!bytes.length || bytes.length > remaining) continue
-          remaining -= bytes.length
-          results.set(original, `data:${type};base64,${bytes.toString("base64")}`)
-          break
-        } catch {
-          signal.throwIfAborted()
-        }
-      }
-    }
-  }
-  await Promise.all(Array.from({ length: 4 }, worker))
-  signal.throwIfAborted()
-  if (results.size !== urls.size) throw new CardError("图片加载失败，未生成卡片。")
-  return results
 }

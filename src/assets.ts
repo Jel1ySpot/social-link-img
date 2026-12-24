@@ -18,5 +18,6 @@ export function readAsset(name: string) {
 }
 
 export function unpack(name: string) {
-  return new Uint8Array(host!.zlib.gunzipSync(readAsset(name)))
+  const data = host!.zlib.gunzipSync(readAsset(name))
+  return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
 }
