@@ -44,15 +44,15 @@ try {
   const { id } = manifest
   const { token } = await client.plugins.develop(id)
   async function install(js) {
-    const files = { "plugin.js": js }
+    const files = { "plugin.cjs": js }
     for (const name of Object.keys(manifest.files))
       if (name.startsWith("assets/")) files[name] = await readFile("dist/" + name)
-    manifest.files["plugin.js"] = createHash("sha256").update(js).digest("hex")
+    manifest.files["plugin.cjs"] = createHash("sha256").update(js).digest("hex")
     assert.ok((await client.plugins.push(token, { manifest, files })).running)
   }
   // Observe the host from a separate fixture so the real plugin can be stopped and collected.
   const observer = await client.plugins.develop("memory-probe")
-  const js = Buffer.from(`export default {setup(ctx){
+  const js = Buffer.from(`module.exports = {setup(ctx){
     ctx.action("sample", () => {
       globalThis.gc()
       return process.memoryUsage()
@@ -65,9 +65,9 @@ try {
       api: 1,
       version: "1.0.0",
       description: "",
-      files: { "plugin.js": createHash("sha256").update(js).digest("hex") },
+      files: { "plugin.cjs": createHash("sha256").update(js).digest("hex") },
     },
-    files: { "plugin.js": js },
+    files: { "plugin.cjs": js },
   })
   async function sample(label) {
     const { heapUsed, rss } = await client.call(observer.id, "sample")
@@ -76,11 +76,11 @@ try {
     return heapUsed
   }
   const baseline = await sample("加载前")
-  await install(await readFile("dist/plugin.js"))
+  await install(await readFile("dist/plugin.cjs"))
   const probe = await client.call(id, "test-render", {})
   assert.ok(probe.ok && probe.pages === 1 && probe.bytes > 0)
   const first = await sample("首次渲染")
-  // Allow a few MiB for cached ESM revisions. RSS can include reusable allocator pages.
+  // Allow for temporary allocations between renders. RSS can include reusable allocator pages.
   const tolerance = 12 * 1024 * 1024
   for (let i = 1; i <= 4; i++) {
     await client.plugins.reload(id)
@@ -141,7 +141,7 @@ try {
     },
     build: {
       write: false,
-      lib: { entry: "tests/adapter.mjs", formats: ["es"] },
+      lib: { entry: "tests/adapter.mjs", formats: ["cjs"] },
       rolldownOptions: { external: /^node:/ },
     },
   })

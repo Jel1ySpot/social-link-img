@@ -1,18 +1,17 @@
-// The same ESM is mounted in the browser. Resolve Node modules only on the host.
+// The same bundle is mounted in the browser. Resolve Node modules only on the host.
 export const host =
   typeof window === "undefined"
     ? {
-        fs: await import("node:fs"),
-        path: await import("node:path"),
-        url: await import("node:url"),
-        crypto: await import("node:crypto"),
-        zlib: await import("node:zlib"),
+        fs: process.getBuiltinModule("node:fs"),
+        path: process.getBuiltinModule("node:path"),
+        crypto: process.getBuiltinModule("node:crypto"),
+        zlib: process.getBuiltinModule("node:zlib"),
       }
     : undefined
 
 export function readAsset(name: string) {
-  const { fs, path, url } = host!
-  const here = path.dirname(url.fileURLToPath(import.meta.url))
+  const { fs, path } = host!
+  const here = typeof __dirname === "string" ? __dirname : import.meta.dirname
   const root = fs.existsSync(path.join(here, "assets")) ? here : path.join(here, "..")
   return fs.readFileSync(path.join(root, "assets", name))
 }

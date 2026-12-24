@@ -4,8 +4,8 @@ Pi Bot 服务端插件 `social-link-img`。识别消息里的 X 帖子和 B 站�
 
 ## 启用
 
-1. 使用支持 WebAssembly SIMD 的 NanoJS。插件通过 Takumi WASM 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
-2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.js` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
+1. 请先升级到 Pi Bot 0.9.0 或更高版本，使用支持 WebAssembly SIMD 的 NanoJS。插件通过 Takumi WASM 和随包中文字体生成 PNG，无需安装浏览器或系统字体。
+2. 开发安装时在 Pi Bot 里新建 ID 为 `social-link-img` 的开发插件。在本目录 `.env.local` 中设置 `PI_BOT_URL` 和该插件的 `PI_BOT_TOKEN`，运行 `npm ci` 和 `npm run dev` 同步。发布包在 `dist/`，包含 `manifest.json`、`plugin.cjs` 和 `assets/`。运行时无需 Node.js 和 npm 依赖。
 3. 只使用 B 站预览时无需登录。要预览 X 帖子，在「插件 → 分享链接卡片 → 设置」填写自己已登录的 X 会话的三个请求头并保存。可以粘贴请求头值或带字段名的一行。只填在插件设置里，勿粘贴到聊天、仓库或日志中。
 4. 在已接入支持图片发送的 Bot 会话中分享 B 站视频，或发送 `https://x.com/用户名/status/帖子ID`。X 也支持 `x.com/i/status/ID`、`x.com/i/web/status/ID`、移动版域名、相册子路径和分享参数。每条消息按 ID 去重，默认处理前 3 个不同的链接。
 

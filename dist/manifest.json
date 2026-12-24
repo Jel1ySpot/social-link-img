@@ -2,8 +2,8 @@
   "api": 1,
   "id": "social-link-img",
   "name": "分享链接卡片",
-  "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转成图片卡片，附原文二维码。",
-  "version": "0.3.0",
+  "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转成图片卡片，附原文二维码。需要 Pi Bot v0.9.0 或更高版本。",
+  "version": "0.3.1",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -46,7 +46,7 @@
     }
   },
   "files": {
-    "plugin.js": "2a20552f7ce8304f8a659e1a2c65278256942b74079dd5ab8480aa873464bbb2",
+    "plugin.cjs": "67cc34f07dc5be1f3420a4c6186565dc21650d4e95a26bb4cf8965f0c784077f",
     "assets/Geist-OFL.txt": "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4",
     "assets/NotoSansJP.ttf.gz": "78aafa57feb4a5cfbc08d05a7610319e257e96af9cbc7f5ccd23bf315069ce56",
     "assets/NotoSansKR.ttf.gz": "3bb1d2f89c6eeacca48a9ca936a2855ced66556477297df5ce0ea3fe0cbf29be",

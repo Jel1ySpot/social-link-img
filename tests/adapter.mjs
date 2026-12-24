@@ -1,4 +1,4 @@
-import plugin from "../dist/plugin.js"
+import bundle from "../dist/plugin.cjs"
 import { createHash } from "node:crypto"
 import { example, response, tweet } from "./fixture"
 
@@ -90,7 +90,7 @@ export default {
         sample = undefined
       }
     })
-    return plugin.setup({
+    return (bundle.default ?? bundle).setup({
       ...ctx,
       async fetch(url, init) {
         if (
