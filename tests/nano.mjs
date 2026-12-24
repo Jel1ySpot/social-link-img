@@ -203,8 +203,12 @@ try {
   const incoming = await client.call(id, "incoming")
   assert.equal(incoming.channel, "room")
   assert.equal(incoming.thread, "thread")
-  assert.equal(incoming.segments.length, 2)
-  for (const part of incoming.segments) {
+  assert.deepEqual(
+    incoming.segments.map((s) => s.type),
+    ["custom", "image", "custom"],
+  )
+  assert.match(incoming.segments[1].src, /^data:image\/png;base64,iVBOR/)
+  for (const part of incoming.segments.filter((s) => s.type === "custom")) {
     assert.equal(part.kind, "social-link-img:bili")
     assert.equal(part.data.page, "2")
     assert.equal(part.data.title, "相机测试")
@@ -217,6 +221,12 @@ try {
   assert.equal(combined.segments[1].kind, "social-link-img:x")
   assert.ok(combined.segments[1].data.text.includes("The last word is visible."))
   assert.match(combined.text, /^看看 .*光线/)
+  assert.deepEqual(
+    combined.segments.map((s) => s.type),
+    ["text", "custom", "image"],
+  )
+  const joined = Buffer.from(combined.segments[2].src.split(",")[1], "base64")
+  assert.deepEqual([joined.readUInt32BE(16), joined.readUInt32BE(20)], [120, 160])
   await switches(false, false)
   assert.deepEqual(await client.call(id, "send", link), [])
   assert.equal((await client.call(id, "incoming")).text, link)

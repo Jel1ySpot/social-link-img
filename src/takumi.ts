@@ -98,6 +98,37 @@ function original(image: ImageInfo, x: number, y: number, w: number, h: number):
   }
 }
 
+// The card and the standalone attachment use identical source transforms.
+// Borders, corners and the optional frosted overlay belong to the card only.
+function tileLayer(
+  images: { image: ImageInfo; width: number }[],
+  rotate: boolean,
+  w: number,
+  h: number,
+  k: number,
+): Node {
+  const px = (n: number) => Math.round(n * k)
+  const [width, height] = rotate ? [h, w] : [w, h]
+  let offset = 0
+  const tiles: Node[] = []
+  for (const [i, part] of images.entries()) {
+    const left = px(offset)
+    offset += part.width
+    const right = i === images.length - 1 ? width : px(offset)
+    if (right > left) tiles.push(original(part.image, left, 0, right - left, height))
+  }
+  return {
+    type: "container",
+    style: {
+      ...absolute(0, 0, width, height),
+      ...(rotate
+        ? { transformOrigin: "top left", transform: `translateX(${w}px) rotate(90deg)` }
+        : {}),
+    },
+    children: tiles,
+  }
+}
+
 function gallery(op: Extract<Draw, { kind: "photo" }>, k: number): Node {
   const px = (n: number) => Math.round(n * k)
   const x = px(op.x),
@@ -115,25 +146,7 @@ function gallery(op: Extract<Draw, { kind: "photo" }>, k: number): Node {
     children.push(original(image, (w - iw) / 2, (h - ih) / 2, iw, ih))
   } else {
     const rotate = op.mode === "rotate"
-    const [width, height] = rotate ? [h, w] : [w, h]
-    let offset = 0
-    const tiles: Node[] = []
-    for (const [i, part] of op.images.entries()) {
-      const left = px(offset)
-      offset += part.width
-      const right = i === op.images.length - 1 ? width : px(offset)
-      if (right > left) tiles.push(original(part.image, left, 0, right - left, height))
-    }
-    children.push({
-      type: "container",
-      style: {
-        ...absolute(0, 0, width, height),
-        ...(rotate
-          ? { transformOrigin: "top left", transform: `translateX(${w}px) rotate(90deg)` }
-          : {}),
-      },
-      children: tiles,
-    })
+    children.push(tileLayer(op.images, rotate, w, h, k))
     // Mask the backdrop after joining and rotating the tiles. Keep the border outside the mask.
     if (op.striped) {
       const stripe = Math.max(1, Math.round(40 * k))
@@ -303,7 +316,24 @@ export function takumi({ Renderer, graphics, mask } = createResources()) {
   async function encode(draw: Draw[], width: number, layoutHeight: number, signal: AbortSignal) {
     signal.throwIfAborted()
     const height = Math.max(1, Math.round((layoutHeight * width) / 720))
-    const tree = scene(draw, width, height, family, graphics)
+    return png(scene(draw, width, height, family, graphics), width, height, signal)
+  }
+  function stitch(
+    images: { image: ImageInfo; width: number }[],
+    rotate: boolean,
+    width: number,
+    height: number,
+    k: number,
+    signal: AbortSignal,
+  ) {
+    const tree: Node = {
+      type: "container",
+      style: { width, height, position: "relative", overflow: "hidden" },
+      children: [tileLayer(images, rotate, width, height, k)],
+    }
+    return png(tree, width, height, signal)
+  }
+  async function png(tree: Node, width: number, height: number, signal: AbortSignal) {
     try {
       const data = await renderer.render(tree, {
         width,
@@ -326,6 +356,7 @@ export function takumi({ Renderer, graphics, mask } = createResources()) {
     sample,
     fonts,
     encode,
+    stitch,
     stats: () => renderer.cacheStats().images,
     free: () => renderer.free(),
   }

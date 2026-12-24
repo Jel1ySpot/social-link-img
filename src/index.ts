@@ -8,12 +8,12 @@ import {
 } from "../pi-bot/sdk"
 import { conversation, type Thread } from "./posts"
 import { detail } from "./x"
-import { CardError, images } from "./media"
+import { CardError, images, mediaUrls } from "./media"
 import { resolveVideo, videoDetail } from "./bili"
 import { shares, scanShares } from "./shares"
-import { structured, replaceShares } from "./structured"
+import { structured, replaceShares, attachments } from "./structured"
 import { createMask } from "./mask"
-import { card } from "./render"
+import { card, renderShare } from "./render"
 import { createResources } from "./takumi"
 import { fontManager } from "./fonts"
 import { mount } from "./font-ui"
@@ -113,7 +113,11 @@ export default {
       const signal = AbortSignal.any([ctx.signal, meta.signal])
       const replacements = new Map<string, CustomSegment>()
       const seen = new Map<string, string>()
-      const replies: (() => Promise<void>)[] = []
+      const renders: ((
+        timeout: AbortSignal,
+        target: ReturnType<typeof attachments>,
+      ) => Promise<void>)[] = []
+      const replies = new Map<string, () => Promise<void>>()
       // Bound the time downstream listeners wait for all lookups in this message.
       const lookup = middleware ? AbortSignal.any([signal, AbortSignal.timeout(45000)]) : signal
       for (const [key, share] of posts) {
@@ -198,7 +202,7 @@ export default {
           }
           deadline.throwIfAborted()
         } catch (error) {
-          if (middleware && autoReply) replies.push(() => failed(error, deadline))
+          if (middleware && autoReply) replies.set(key, () => failed(error, deadline))
           else await failed(error, deadline)
           continue
         }
@@ -209,44 +213,71 @@ export default {
             log?.warn(`${platform} 分享信息转换失败，保留原内容`)
           }
         }
-        if (!autoReply) continue
-        if (middleware) advance("等待卡片队列")
-        const send = async () => {
-          if (signal.aborted) return
+        const part = replacements.get(key)
+        if (!autoReply && (!part || !mediaUrls(thread, false).size)) continue
+        if (middleware) advance("等待图片队列")
+        const render = async (timeout: AbortSignal, target?: ReturnType<typeof attachments>) => {
+          const budget = target?.budget(part)
+          if (timeout.aborted || (!autoReply && !budget)) return
           advance("下载图片")
-          const timeout = middleware
-            ? AbortSignal.any([signal, AbortSignal.timeout(90000)])
-            : deadline
           try {
-            const media = await images(ctx.fetch, thread, timeout)
+            const media = await images(ctx.fetch, thread, timeout, autoReply)
             advance("渲染")
             const options = rendering()
-            const data = await card(thread, media, timeout, options)
-            timeout.throwIfAborted()
-            const fileId = options.resources.mask(id).replaceAll("*", "_")
-            advance("发送")
-            await message.reply([h.image(data, `${share.platform}-${fileId}.png`)], { quote: true })
-            log?.info(
-              `${platform} 卡片已发送，${thread.posts.length} 条内容，${media.size} 个图片资源，耗时 ${Date.now() - start} ms`,
+            const { pictures, png } = await renderShare(
+              thread,
+              media,
+              timeout,
+              options,
+              autoReply,
+              budget,
             )
+            timeout.throwIfAborted()
+            if (part) target?.add(part, pictures)
+            if (!png) return
+            const fileId = options.resources.mask(id).replaceAll("*", "_")
+            const mediaCount = media.size
+            const reply = async () => {
+              if (signal.aborted) return
+              advance("发送")
+              try {
+                await message.reply([h.image(png, `${share.platform}-${fileId}.png`)], {
+                  quote: true,
+                })
+                log?.info(
+                  `${platform} 卡片已发送，${thread.posts.length} 条内容，${mediaCount} 个图片资源，耗时 ${Date.now() - start} ms`,
+                )
+              } catch (error) {
+                await failed(error, signal)
+              }
+            }
+            if (middleware) replies.set(key, reply)
+            else return reply()
           } catch (error) {
-            await failed(error, timeout)
+            if (middleware && autoReply) replies.set(key, () => failed(error, timeout))
+            else await failed(error, timeout)
           }
         }
-        if (middleware) replies.push(send)
-        else await send()
+        if (middleware) renders.push(render)
+        else await render(deadline)
       }
       if (!next || signal.aborted) return
-      const { output, count } = replaceShares(message, parts, replacements)
+      const { output, count, positions } = replaceShares(message, parts, replacements)
       if (count) log?.info(`已转换 ${count} 条分享链接`)
       if (count < replacements.size) log?.warn("部分分享信息超出宿主限制或格式无效，已保留相应原文")
-      // Never put next() in the render queue or retry it when a downstream plugin fails.
-      const sending = replies.length
-        ? enqueue(async () => {
-            for (const reply of replies) await reply()
-          })
-        : undefined
-      await Promise.all([next(output), sending])
+      const target = attachments(output, positions)
+      if (renders.length) {
+        const timeout = AbortSignal.any([signal, AbortSignal.timeout(90000)])
+        await enqueue(async () => {
+          for (const render of renders) await render(timeout, target)
+        })
+      }
+      if (signal.aborted) return
+      // Keep downstream handlers outside the serialized renderer, including nested bot events.
+      const sending = async () => {
+        for (const [key] of posts) await replies.get(key)?.()
+      }
+      await Promise.all([next(target.message()), sending()])
     }
     if (middleware) {
       ctx.use("bot.message", (message, next, meta) =>

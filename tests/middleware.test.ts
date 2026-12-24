@@ -8,6 +8,8 @@ import {
   type Received,
   type Segment,
 } from "../pi-bot/sdk"
+import { PNG } from "pngjs"
+import { strip, png } from "./png"
 import plugin from "../src/index"
 import { example, response, tweet } from "./fixture"
 
@@ -74,7 +76,9 @@ function setup(fetch: typeof globalThis.fetch, values = {}) {
 test("中间件替换跨段和重复链接，保留标点、提及、表情、附件与消息上下文", async () => {
   let hits = 0
   const run = setup(
-    async () => {
+    async (url) => {
+      if (String(url).startsWith("https://pbs.twimg.com/"))
+        return imageResponse(strip(String(url).includes("b.png") ? 60 : 0, 60, 160))
       hits++
       return Response.json(example(true))
     },
@@ -96,11 +100,15 @@ test("中间件替换跨段和重复链接，保留标点、提及、表情、�
   assert.equal(out.quote, original.quote)
   assert.deepEqual(
     out.segments?.map((s) => s.type),
-    ["at", "text", "custom", "text", "face", "custom", "text", "image"],
+    ["at", "text", "custom", "image", "text", "face", "custom", "text", "image"],
   )
   const item = out.segments![2]!
   assert.ok(item.type === "custom" && item.kind === "social-link-img:x")
-  assert.deepEqual(item, out.segments![5])
+  assert.deepEqual(item, out.segments![6])
+  const picture = out.segments![3]!
+  assert.ok(picture.type === "image")
+  const joined = PNG.sync.read(Buffer.from(picture.src!.split(",")[1]!, "base64"))
+  assert.deepEqual([joined.width, joined.height], [120, 160])
   assert.equal(item.data.id, "20")
   assert.equal(item.data.url, "https://x.com/i/status/20")
   assert.match(item.data.text!, /The last word is visible/)
@@ -119,6 +127,7 @@ test("短链、分 P 和小程序复用详情，失败和超过上限的链接�
   const calls: string[] = []
   const run = setup(async (url) => {
     calls.push(String(url))
+    if (String(url).startsWith("https://i0.hdslb.com/")) return imageResponse(png(48, 27, 0x334455))
     if (String(url).startsWith("https://b23.tv/"))
       return new Response(null, {
         status: 302,
@@ -140,13 +149,14 @@ test("短链、分 P 和小程序复用详情，失败和超过上限的链接�
   const out = await run(
     input([mini, h.text(" https://www.bilibili.com/video/" + bv + "?p=2. " + link + " av170001")]),
   )
-  assert.equal(calls.length, 3)
+  assert.equal(calls.length, 4)
   const part = out.segments![0]!
   assert.ok(part.type === "custom" && part.kind === "social-link-img:bili")
   assert.equal(part.data.page, "2")
   assert.equal(part.data.duration, "01:05")
   assert.match(part.data.text!, /山水/)
-  assert.deepEqual(part, out.segments![2])
+  assert.equal(out.segments![1]?.type, "image")
+  assert.deepEqual(part, out.segments![3])
   assert.ok(out.text.endsWith(". " + link + " av170001"))
 })
 
@@ -206,4 +216,125 @@ test("取消时中止中间件请求，不发送也不继续分发", async () =>
     throw Error("not cancelled")
   })
   await run(input([h.text(link)]), { ...meta, signal: controller.signal })
+})
+
+function imageResponse(src: string) {
+  return new Response(Buffer.from(src.split(",")[1]!, "base64"), {
+    headers: { "content-type": "image/png" },
+  })
+}
+
+test("多张连续切片超过 20:9 顺时针旋转，附件保持清晰且不加卡片边框", async () => {
+  const pieces = Array.from({ length: 7 }, (_, i) => strip(i * 60, 60, 160))
+  const base = tweet("20", "全景")
+  const media = pieces.map((_, i) => ({
+    type: "photo",
+    media_url_https: "https://pbs.twimg.com/media/" + i + ".png",
+  }))
+  const post = {
+    ...base,
+    legacy: { ...base.legacy, possibly_sensitive: true, extended_entities: { media } },
+  }
+  const calls: string[] = []
+  const run = setup(
+    async (url) => {
+      calls.push(String(url))
+      if (String(url).startsWith("https://x.com/")) return Response.json(response(post))
+      return imageResponse(pieces[Number(String(url).match(/(\d+)\.png/)![1])]!)
+    },
+    { blurSensitive: true, autoReply: true },
+  )
+  const msg = input([h.text(link)])
+  let replies = 0
+  msg.reply = async (parts) => {
+    replies++
+    assert.ok(typeof parts !== "string" && parts[0]?.type === "image")
+  }
+  const out = await run(msg)
+  assert.equal(calls.length, 8)
+  assert.equal(replies, 1)
+  assert.equal(out.segments!.length, 2)
+  const img = out.segments![1]!
+  assert.ok(img.type === "image")
+  const actual = PNG.sync.read(Buffer.from(img.src!.split(",")[1]!, "base64"))
+  const source = PNG.sync.read(Buffer.from(strip(0, 420, 160).split(",")[1]!, "base64"))
+  assert.deepEqual([actual.width, actual.height], [160, 420])
+  let diff = 0
+  for (let y = 0; y < 160; y++)
+    for (let x = 0; x < 420; x++)
+      for (let i = 0; i < 4; i++) {
+        diff = Math.max(
+          diff,
+          Math.abs(source.data[(y * 420 + x) * 4 + i]! - actual.data[(x * 160 + 159 - y) * 4 + i]!),
+        )
+      }
+  assert.ok(diff <= 2, "最大通道偏差 " + diff)
+})
+
+test("不连续的图片保持原样，排除头像，保留原附件并遵守宿主媒体上限", async () => {
+  const a = png(20, 30, 0x111111),
+    b = png(20, 30, 0xeeeeee)
+  const base = tweet("20", "内容")
+  const user = base.core.user_results.result
+  const media = ["a", "b"].map((key) => ({
+    type: "photo",
+    media_url_https: "https://pbs.twimg.com/media/" + key + ".png",
+  }))
+  const post = {
+    ...base,
+    core: {
+      user_results: {
+        result: {
+          ...user,
+          avatar: {
+            image_url_https: "https://pbs.twimg.com/profile_images/1/a.jpg",
+            image_url: "https://pbs.twimg.com/profile_images/1/a.jpg",
+          },
+        },
+      },
+    },
+    legacy: { ...base.legacy, extended_entities: { media } },
+  }
+  const calls: string[] = []
+  const run = setup(async (url) => {
+    calls.push(String(url))
+    if (String(url).startsWith("https://x.com/")) return Response.json(response(post))
+    return imageResponse(String(url).includes("a.png") ? a : b)
+  })
+  const msg = await run(input([h.text(link)]))
+  assert.deepEqual(
+    msg.segments!.slice(1).map((s) => s.type === "image" && s.src),
+    [a, b],
+  )
+  const original = Array.from({ length: 11 }, (_, i) =>
+    h.image("https://example.com/" + i + ".png"),
+  )
+  const limited = await run(input([h.text(link), ...original]))
+  assert.equal(limited.segments!.length, 13)
+  assert.deepEqual(limited.segments!.slice(2), h.message(original).segments)
+  assert.equal(calls.length, 6)
+  assert.ok(!calls.some((c) => c.includes("profile_images")))
+})
+
+test("原消息已占用大部分内嵌容量时缩小拼图，保留原有附件和消息顺序", async () => {
+  const run = setup(async (url) => {
+    if (String(url).startsWith("https://x.com/")) return Response.json(example())
+    return imageResponse(strip(String(url).includes("b.png") ? 60 : 0, 60, 160))
+  })
+  const remaining = 4096
+  const file =
+    "data:application/octet-stream;base64," +
+    Buffer.alloc(8 * 1024 * 1024 - remaining).toString("base64")
+  const out = await run(input([h.text(link), h.file(file, "keep.bin")]))
+  assert.deepEqual(
+    out.segments!.map((s) => s.type),
+    ["custom", "image", "file"],
+  )
+  const img = out.segments![1]!
+  const original = out.segments![2]!
+  assert.ok(original.type === "file" && original.src === file)
+  assert.ok(img.type === "image" && img.size! <= remaining)
+  const joined = PNG.sync.read(Buffer.from(img.src!.split(",")[1]!, "base64"))
+  assert.ok(joined.width > 0 && joined.width < 120)
+  assert.equal(joined.height, Math.round((joined.width * 160) / 120))
 })

@@ -5,7 +5,7 @@ import { maskThread } from "./mask"
 import { mediaUrls } from "./media"
 import { canJoin, type ImageInfo } from "./edges"
 import { theme, footer, sourceUrl } from "./style"
-import { fitCard } from "./size"
+import { fitCard, imageBytes } from "./size"
 import type { Picture, Post, Thread } from "./posts"
 
 // Advance widths in hundredths of an em from the bundled Noto Sans SC instance.
@@ -54,18 +54,65 @@ export function wrap(text: string, width: number, size: number) {
   return lines
 }
 
+type Engine = ReturnType<typeof takumi>
+
+function geometry(row: Picture[], measured: Map<string, ImageInfo>) {
+  const items = row.map((pic) => measured.get(pic.url)!)
+  // Match the equal-height geometry used by edge detection without stretching.
+  const tallest = items.reduce((max, d) => Math.max(max, d.height), 0)
+  const strips = items.map((image) => ({ image, width: (image.width * tallest) / image.height }))
+  const total = strips.reduce((sum, d) => sum + d.width, 0)
+  const rotate = items.length > 1 && total * 9 > tallest * 20
+  return {
+    row,
+    strips,
+    rotate,
+    naturalWidth: rotate ? tallest : total,
+    naturalHeight: rotate ? total : tallest,
+  }
+}
+
+async function prepare(
+  input: Thread,
+  media: Map<string, string>,
+  engine: Engine,
+  signal?: AbortSignal,
+) {
+  const measured = new Map<string, ImageInfo>()
+  for (const url of mediaUrls(input, false)) {
+    signal?.throwIfAborted()
+    measured.set(url, engine.photo(media.get(url)))
+  }
+  const groups = new Map<Picture, ReturnType<typeof geometry>>()
+  async function visit(post: Post) {
+    const pictures = post.blocks.flatMap((block) => ("pictures" in block ? block.pictures : []))
+    // Always decide on the entire post, including images in separate article blocks.
+    if (
+      await canJoin(
+        pictures.map((p) => measured.get(p.url)!),
+        engine.sample,
+        signal,
+      )
+    ) {
+      groups.set(pictures[0]!, geometry(pictures, measured))
+    } else {
+      for (const picture of pictures) groups.set(picture, geometry([picture], measured))
+    }
+    if (post.quote) await visit(post.quote)
+  }
+  for (const post of input.posts) await visit(post)
+  return groups
+}
+
 export async function layoutCard(
   input: Thread,
   media: Map<string, string>,
   engine: ReturnType<typeof takumi>,
   signal?: AbortSignal,
   blurSensitive = false,
+  prepared?: Awaited<ReturnType<typeof prepare>>,
 ) {
-  const measured = new Map<string, ImageInfo>()
-  for (const url of mediaUrls(input)) {
-    signal?.throwIfAborted()
-    measured.set(url, engine.photo(media.get(url)))
-  }
+  const groups = prepared ?? (await prepare(input, media, engine, signal))
   const { mask, hasSprite } = engine
   const thread = maskThread(input, mask)
   const { text: ink, muted } = theme
@@ -145,7 +192,7 @@ export async function layoutCard(
     const side = quoted ? 56 : 82,
       mark = quoted ? 58 : 82
     const name = p.name || p.handle || "X"
-    const avatar = p.avatar && measured.get(p.avatar)
+    const avatar = p.avatar && engine.photo(media.get(p.avatar))
     const panel = {
       kind: "rect" as const,
       x: margin,
@@ -166,21 +213,13 @@ export async function layoutCard(
       }
       y += gap
     }
-    // Decide once per post. Never combine a matching subset of a mixed gallery.
-    const pictures = p.blocks.flatMap((block) => ("pictures" in block ? block.pictures : []))
-    const join = await canJoin(
-      pictures.map((pic) => measured.get(pic.url)!),
-      engine.sample,
-      signal,
-    )
-    function photos(row: Picture[]) {
-      const items = row.map((pic) => measured.get(pic.url)!)
-      // Each edge was compared at equal height. Match that geometry without stretching.
-      const tallest = items.reduce((max, d) => Math.max(max, d.height), 0)
-      const strips = items.map((d) => ({ image: d, width: (d.width * tallest) / d.height }))
-      const total = strips.reduce((sum, d) => sum + d.width, 0)
-      const rotate = items.length > 1 && total * 9 > tallest * 20
-      const [naturalWidth, naturalHeight] = rotate ? [tallest, total] : [total, tallest]
+    function photos({
+      row,
+      strips,
+      rotate,
+      naturalWidth,
+      naturalHeight,
+    }: ReturnType<typeof geometry>) {
       const scale = Math.min(width / naturalWidth, 3200 / naturalHeight)
       const w = Math.max(1, naturalWidth * scale),
         h = Math.max(1, naturalHeight * scale)
@@ -248,9 +287,10 @@ export async function layoutCard(
     }
     for (const block of p.blocks) {
       if ("pictures" in block) {
-        if (join) {
-          if (block.pictures[0] === pictures[0]) photos(pictures)
-        } else for (const picture of block.pictures) photos([picture])
+        for (const picture of block.pictures) {
+          const group = groups.get(picture)
+          if (group) photos(group)
+        }
       } else {
         if (p.video && block.style === "title") {
           paragraph(block.text, 28, ink, 10, true)
@@ -338,33 +378,83 @@ export async function layoutCard(
   const height = Math.ceil(y)
   return { draw, height, points }
 }
-export async function card(
+interface Options {
+  resources?: ReturnType<typeof createResources>
+  fonts?: ReturnType<typeof fontManager>
+  blurSensitive?: boolean
+}
+
+export async function renderShare(
   thread: Thread,
   media: Map<string, string>,
   signal: AbortSignal,
-  options: {
-    resources?: ReturnType<typeof createResources>
-    fonts?: ReturnType<typeof fontManager>
-    blurSensitive?: boolean
-  } = {},
+  options: Options,
+  includeCard: boolean,
+  budget?: { slots: number; bytes: number },
 ) {
   signal.throwIfAborted()
   const engine = takumi(options.resources)
   try {
+    const groups = await prepare(thread, media, engine, signal)
+    const pictures: string[] = []
+    if (budget) {
+      const rows = [...groups.values()].slice(0, budget.slots)
+      let remaining = budget.bytes
+      for (const [i, { strips, rotate, naturalWidth: w, naturalHeight: h }] of rows.entries()) {
+        signal.throwIfAborted()
+        const limit = Math.floor(remaining / (rows.length - i))
+        if (limit < 1024) break
+        const source = strips[0]!.image.data
+        // Preserve single images (including animated GIFs) unless the SDK requires shrinking.
+        const data =
+          strips.length === 1 && imageBytes(source) <= limit
+            ? source
+            : await fitCard(
+                (720 * h) / w,
+                Math.min(32000, Math.round(w)),
+                signal,
+                (width) =>
+                  engine.stitch(
+                    strips,
+                    rotate,
+                    width,
+                    Math.max(1, Math.round((h * width) / w)),
+                    width / w,
+                    signal,
+                  ),
+                limit,
+              )
+        remaining -= imageBytes(data)
+        pictures.push(data)
+      }
+    }
+    if (!includeCard) return { pictures }
     const { draw, height, points } = await layoutCard(
       thread,
       media,
       engine,
       signal,
       options.blurSensitive,
+      groups,
     )
     signal.throwIfAborted()
     const fonts = fontBuffers(points, options.fonts)
     await engine.fonts(fonts.fontBuffers, fonts.defaultFontFamily)
-    return await fitCard(height, 1080, signal, (width) =>
+    const png = await fitCard(height, 1080, signal, (width) =>
       engine.encode(draw, width, height, signal),
     )
+    return { pictures, png }
   } finally {
     engine.free()
   }
+}
+
+export async function card(
+  thread: Thread,
+  media: Map<string, string>,
+  signal: AbortSignal,
+  options: Options = {},
+) {
+  const result = await renderShare(thread, media, signal, options, true)
+  return result.png!
 }

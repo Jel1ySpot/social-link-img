@@ -1,4 +1,12 @@
-import { h, type CustomSegment, type Received, type Segment } from "../pi-bot/sdk"
+import { imageBytes } from "./size"
+import {
+  h,
+  hasMedia,
+  mediaLimit,
+  type CustomSegment,
+  type Received,
+  type Segment,
+} from "../pi-bot/sdk"
 import { maskThread, type createMask } from "./mask"
 import type { Post, Thread } from "./posts"
 import type { Part } from "./shares"
@@ -66,13 +74,16 @@ export function structured(thread: Thread, mask: ReturnType<typeof createMask>, 
 
 function compose(message: Received, parts: Part[], replacements: Map<string, CustomSegment>) {
   const segments: Segment[] = []
+  const positions = new Map<CustomSegment, number>()
   for (const { original, key } of parts) {
-    const part = (key && replacements.get(key)) || original
+    const custom = key ? replacements.get(key) : undefined
+    if (custom && !positions.has(custom)) positions.set(custom, segments.length)
+    const part = custom ?? original
     const prev = segments.at(-1)
     if (part.type === "text" && prev?.type === "text") prev.text += part.text
     else segments.push(part.type === "text" ? h.text(part.text) : part)
   }
-  return { ...message, ...h.message(segments) }
+  return { output: { ...message, ...h.message(segments) }, positions }
 }
 
 // Validate the complete message with the SDK. If it exceeds a shared limit, keep
@@ -82,22 +93,64 @@ export function replaceShares(
   parts: Part[],
   replacements: Map<string, CustomSegment>,
 ) {
-  if (!replacements.size) return { output: message, count: 0 }
+  let result = { output: message, positions: new Map<CustomSegment, number>() }
+  if (!replacements.size) return { ...result, count: 0 }
   try {
-    return { output: compose(message, parts, replacements), count: replacements.size }
+    return { ...compose(message, parts, replacements), count: replacements.size }
   } catch {
-    let output = message
     const accepted = new Map<string, CustomSegment>()
     if (replacements.size > 1) {
       for (const [key, part] of replacements) {
         accepted.set(key, part)
         try {
-          output = compose(message, parts, accepted)
+          result = compose(message, parts, accepted)
         } catch {
           accepted.delete(key)
         }
       }
     }
-    return { output, count: accepted.size }
+    return { ...result, count: accepted.size }
+  }
+}
+
+// Positions refer to this message's validated segments, never to user-supplied IDs.
+export function attachments(output: Received, positions: Map<CustomSegment, number>) {
+  const segments = output.segments ?? []
+  const existing = segments.filter(hasMedia)
+  const budget = {
+    slots: Math.min(
+      12 - existing.length,
+      128 - segments.length,
+      Math.floor((16000 - output.text.length) / 4),
+    ),
+    bytes:
+      mediaLimit -
+      existing.reduce(
+        (sum, s) => sum + (s.src?.startsWith("data:") ? (s.size ?? imageBytes(s.src)) : 0),
+        0,
+      ),
+  }
+  const extras = new Map<number, Segment[]>()
+  return {
+    budget(part?: CustomSegment) {
+      if (part && positions.has(part) && budget.slots > 0 && budget.bytes > 0) return budget
+    },
+    add(part: CustomSegment, pictures: string[]) {
+      const index = positions.get(part)
+      if (index === undefined || !pictures.length) return
+      extras.set(
+        index,
+        pictures.map((src) => {
+          budget.slots--
+          budget.bytes -= imageBytes(src)
+          return h.image(src)
+        }),
+      )
+    },
+    message() {
+      if (!extras.size) return output
+      const parts = segments.flatMap((segment, index) => [segment, ...(extras.get(index) ?? [])])
+      return { ...output, ...h.message(parts) }
+    },
   }
 }

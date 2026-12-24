@@ -50,21 +50,26 @@ function imageRequests(url: URL) {
   return [url.href]
 }
 
-export function mediaUrls(thread: Thread) {
+export function mediaUrls(thread: Thread, avatars = true) {
   const urls = new Set<string>()
   function collect(post: Post) {
     for (const block of post.blocks)
       if ("pictures" in block) for (const p of block.pictures) urls.add(p.url)
     if (post.quote) collect(post.quote)
-    if (post.avatar) urls.add(post.avatar)
+    if (avatars && post.avatar) urls.add(post.avatar)
   }
   thread.posts.forEach(collect)
   return urls
 }
 
 // Images are fetched independently, without Cookie, Authorization or cross-host redirects.
-export async function images(fetch: typeof globalThis.fetch, thread: Thread, signal: AbortSignal) {
-  const urls = mediaUrls(thread)
+export async function images(
+  fetch: typeof globalThis.fetch,
+  thread: Thread,
+  signal: AbortSignal,
+  avatars = true,
+) {
+  const urls = mediaUrls(thread, avatars)
   const video = thread.posts[0]?.video
   const results = new Map<string, string>()
   const queue = urls.values()
