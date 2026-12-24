@@ -59,6 +59,7 @@ export async function layoutCard(
   media: Map<string, string>,
   engine: ReturnType<typeof takumi>,
   signal?: AbortSignal,
+  blurSensitive = false,
 ) {
   const measured = new Map<string, ImageInfo>()
   for (const url of mediaUrls(input)) {
@@ -120,6 +121,7 @@ export async function layoutCard(
     h: number,
     background: string,
     mode: "avatar" | "photo" | "rotate" = "photo",
+    striped = false,
   ) {
     draw.push({
       kind: "photo",
@@ -130,6 +132,7 @@ export async function layoutCard(
       w,
       h,
       mode,
+      striped,
       radius: Math.min(mode === "avatar" ? 12 : 26, w / 2, h / 2),
     })
   }
@@ -189,6 +192,7 @@ export async function layoutCard(
         h,
         panel.fill,
         rotate ? "rotate" : "photo",
+        blurSensitive && p.sensitive,
       )
       y += h + 10
       for (const pic of row) if (pic.label) paragraph(mask(pic.label) + " · 预览", 17, muted)
@@ -309,14 +313,20 @@ export async function card(
   thread: Thread,
   media: Map<string, string>,
   signal: AbortSignal,
-  manager?: ReturnType<typeof fontManager>,
+  options: { fonts?: ReturnType<typeof fontManager>; blurSensitive?: boolean } = {},
 ) {
   signal.throwIfAborted()
   const engine = takumi()
   try {
-    const { draw, height, points } = await layoutCard(thread, media, engine, signal)
+    const { draw, height, points } = await layoutCard(
+      thread,
+      media,
+      engine,
+      signal,
+      options.blurSensitive,
+    )
     signal.throwIfAborted()
-    const fonts = fontBuffers(points, manager)
+    const fonts = fontBuffers(points, options.fonts)
     await engine.fonts(fonts.fontBuffers, fonts.defaultFontFamily)
     return await fitCard(height, 1080, signal, (width) =>
       engine.encode(draw, width, height, signal),

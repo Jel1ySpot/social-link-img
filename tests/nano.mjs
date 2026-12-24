@@ -65,8 +65,11 @@ try {
     console.log("NanoJS 字体下载、切换和重载通过")
   }
   const { revision, schema } = await client.settings.get(id)
-  assert.equal(Object.keys(schema).length, 6)
-  assert.ok(Object.values(schema).every((field) => field.type === "text" && !field.secret))
+  const { blurSensitive, ...fields } = schema
+  assert.equal(Object.keys(fields).length, 6)
+  assert.ok(Object.values(fields).every((field) => field.type === "text" && !field.secret))
+  assert.equal(blurSensitive.type, "boolean")
+  assert.equal(blurSensitive.default, false)
   await client.settings.update(
     id,
     {
@@ -75,6 +78,7 @@ try {
       xcsrf: "csrf-test",
       depth: "10",
       maxLinks: "2",
+      blurSensitive: true,
     },
     revision,
   )
@@ -84,6 +88,7 @@ try {
   assert.equal(saved.values.xcsrf, "csrf-test")
   assert.equal(saved.values.depth, "10")
   assert.equal(saved.values.maxLinks, "2")
+  assert.equal(saved.values.blurSensitive, true)
   await assert.rejects(client.settings.update(id, { depth: "41" }, saved.revision))
   assert.equal((await client.settings.get(id)).values.depth, "10")
   const result = await build({

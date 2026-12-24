@@ -88,6 +88,46 @@ test("忽略头像，按上文、主帖和嵌套引用独立判断，不能跨�
   assert.ok(boxes[3]!.y < boxes[4]!.y && boxes[4]!.y < boxes[5]!.y)
   assert.equal(boxes[6]!.y, boxes[7]!.y)
 })
+test("敏感开关按上文、主帖和引用分别生效，同一图片可清晰复用，头像始终清晰", async () => {
+  function photoPost(id: string, sensitive?: boolean) {
+    const base = tweet(id, "保留正文")
+    return {
+      ...base,
+      legacy: {
+        ...base.legacy,
+        possibly_sensitive: sensitive,
+        possibly_sensitive_editable: true,
+        extended_entities: { media: ["a", "b"].map((media_url_https) => ({ media_url_https })) },
+      },
+    }
+  }
+  const posts = indexPosts(
+    response(
+      photoPost("10", true),
+      {
+        ...photoPost("20", false),
+        quoted_status_result: { result: { tweet: photoPost("30", true) } },
+      },
+      photoPost("40"),
+    ),
+  )
+  const parent = posts.get("10")!
+  parent.avatar = "a"
+  const thread = { posts: [...posts.values()] }
+  const off = await inspectCard(thread, media)
+  const on = await inspectCard(thread, media, true)
+  assert.ok(off.frames.every((f) => !f.striped))
+  assert.equal(on.height, off.height)
+  assert.deepEqual(
+    on.frames.map((f) => f.striped),
+    [true, false, true, false],
+  )
+  assert.ok(on.frames.every((f) => f.images.length === 2))
+  assert.ok(on.draw.some((d) => d.kind === "photo" && d.mode === "avatar" && !d.striped))
+  assert.match(on.description, /可能包含敏感内容/)
+  assert.match(on.description, /保留正文/)
+})
+
 test("引用缺图、头像丢失、损坏或截断时不生成 PNG", async () => {
   const invalid = new Map(media)
   invalid.set("bad", "data:image/png;base64,AQID")

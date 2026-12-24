@@ -122,6 +122,50 @@ test("中英文混排的昵称和正文中，尹字长横穿过两处重叠笔�
   }
 })
 
+test("仅条纹内模糊且间隔保留原图细节，跨拼缝连续，旋转和缩小后保留边框", async (t) => {
+  const engine = takumi()
+  t.after(engine.free)
+  const image = engine.photo(png(200, 400, (x) => ((x >> 3) % 2 ? 0xf0f0f0 : 0x101010)))
+  for (const mode of ["photo", "rotate"] as const) {
+    const frame: Draw = {
+      kind: "photo",
+      x: 20,
+      y: 20,
+      w: 400,
+      h: 400,
+      radius: 20,
+      mode,
+      striped: true,
+      background: "#111113",
+      images: [
+        { image, width: 200 },
+        { image, width: 200 },
+      ],
+    }
+    for (const width of [720, 360]) {
+      const at = pixels(await engine.encode([frame], width, 450, signal))
+      const red = (x: number, y: number) => at((x * width) / 720, (y * width) / 720)[0]!
+      assert.deepEqual(at(width / 4, (20 * width) / 720), [52, 52, 55])
+      assert.equal(red(16, 220), 0)
+      const original = pixels(
+        await engine.encode([{ ...frame, striped: false }], width, 450, signal),
+      )
+      const stripeAt = (x: number, y: number) => {
+        const base = original((x * width) / 720, (y * width) / 720)[0]!
+        const value = red(x, y)
+        if (value === base) return false
+        assert.ok(Math.abs(value - 128) <= 20, `条纹像素偏离黑白交替图的均值，得到 ${value}`)
+        return true
+      }
+      const row = Array.from({ length: 51 }, (_, i) => stripeAt(120 + 4 * i, 220))
+      assert.ok(row.includes(true) && row.includes(false))
+      for (let i = 0; i < row.length; i++) {
+        assert.equal(row[i], stripeAt(100 + 4 * i, 240))
+      }
+    }
+  }
+})
+
 test("尺寸和尾部标志正常但压缩内容损坏时拒绝出图", async (t) => {
   const raw = Buffer.from(png(30, 40, 0xffffff).split(",")[1]!, "base64")
   raw[raw.indexOf("IDAT") + 4] = 0

@@ -3,7 +3,7 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子链接转成图片，按时间展示上文、引用、多图与长文。内置中文渲染器。",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "settings": {
     "cookie": {
       "label": "X 会话 Cookie",
@@ -37,6 +37,12 @@
       "label": "每条消息最多处理的链接数",
       "default": "3",
       "description": "填写 1 至 10 的整数。"
+    },
+    "blurSensitive": {
+      "type": "boolean",
+      "label": "敏感图片斜纹毛玻璃",
+      "default": false,
+      "description": "对 X 标记为可能包含敏感内容的图片和视频封面叠加斜纹毛玻璃，仅模糊条纹内部，间隔处保留清晰原图。上文和引用帖各自判断。"
     }
   }
 }

@@ -9,6 +9,7 @@ export interface Post {
   handle: string
   avatar?: string
   verified: boolean
+  sensitive?: boolean
   date: string
   blocks: Block[]
   quote?: Post
@@ -155,11 +156,12 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
       text = text.replaceAll(str(entity.url), () => str(entity.expanded_url))
   }
   const blocks: Block[] = []
+  const sensitive = l.possibly_sensitive === true
   const labels = [
     str(t.community_results?.result?.name),
     str(l.place?.full_name),
     t.edit_control?.edit_tweet_ids?.length > 1 ? "已编辑" : "",
-    l.possibly_sensitive ? "可能包含敏感内容" : "",
+    sensitive ? "可能包含敏感内容" : "",
   ].filter(Boolean)
   if (labels.length) blocks.push({ text: labels.join(" · "), style: "aside" })
   if (text.trim()) blocks.push({ text: unescapeText(text.trimEnd()) })
@@ -189,6 +191,7 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
     if (/^\d+$/.test(String(value))) stats.push([label, String(value)])
   return {
     id,
+    sensitive,
     parent: statusId(l.in_reply_to_status_id_str),
     replyingTo: str(l.in_reply_to_screen_name),
     name: str(u.core?.name || u.legacy?.name),

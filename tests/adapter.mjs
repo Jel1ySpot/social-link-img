@@ -94,7 +94,7 @@ export default {
           !init.headers.cookie.includes("session-test")
         )
           throw Error("wrong session headers")
-        return new Response(JSON.stringify(sample ?? example()))
+        return new Response(JSON.stringify(sample ?? example(true)))
       },
     })
   },

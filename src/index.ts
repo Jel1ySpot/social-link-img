@@ -36,6 +36,7 @@ export default {
     initTakumi()
     const fonts = fontManager(ctx)
     const { values } = ctx
+    const rendering = { fonts, blurSensitive: values.blurSensitive === true }
     const depth = limit(values.depth, 12, 40, "回复链最多显示帖数")
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
     // Serialize heavy renders across incoming messages. A stopped scope cancels queued jobs too.
@@ -59,7 +60,7 @@ export default {
           },
           new Map(),
           signal,
-          fonts,
+          rendering,
         )
         const data = Buffer.from(image.slice(image.indexOf(",") + 1), "base64")
         if (data.readUInt32BE(0) !== 0x89504e47) throw new CardError("无效的卡片图片")
@@ -87,7 +88,7 @@ export default {
               deadline,
             )
             const media = await images(ctx.fetch, thread, deadline)
-            const data = await card(thread, media, deadline, fonts)
+            const data = await card(thread, media, deadline, rendering)
             deadline.throwIfAborted()
             const fileId = mask(id).replaceAll("*", "_")
             await message.reply([h.image(data, `x-${fileId}.png`)], { quote: true })

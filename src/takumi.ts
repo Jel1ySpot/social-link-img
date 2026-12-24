@@ -32,6 +32,7 @@ export type Draw =
       kind: "photo"
       background: string
       mode: "avatar" | "photo" | "rotate"
+      striped?: boolean
       images: { image: ImageInfo; width: number }[]
     })
   | { kind: "sprite"; key: string; x: number; y: number; size: number }
@@ -135,9 +136,26 @@ function gallery(op: Extract<Draw, { kind: "photo" }>, k: number): Node {
       },
       children: tiles,
     })
+    // Mask the backdrop after joining and rotating the tiles. Keep the border outside the mask.
+    if (op.striped) {
+      const stripe = Math.max(1, Math.round(40 * k))
+      const blur = Math.max(1, Math.round(24 * k))
+      children.push({
+        type: "container",
+        style: {
+          ...absolute(0, 0, w, h),
+          backdropFilter: `blur(${blur}px)`,
+          maskImage: `repeating-linear-gradient(135deg, #ffffff00 0px, #ffffff00 ${stripe}px, #fff ${stripe}px, #fff ${stripe * 2}px)`,
+        },
+      })
+    }
     children.push({
       type: "container",
-      style: { ...absolute(0, 0, w, h), borderRadius: radius, border: "1px solid " + theme.border },
+      style: {
+        ...absolute(0, 0, w, h),
+        borderRadius: radius,
+        border: "1px solid " + theme.border,
+      },
     })
   }
   return {

@@ -40,7 +40,7 @@ export function response(...posts: unknown[]) {
     },
   }
 }
-export function example() {
+export function example(sensitive = false) {
   const parent = tweet("10", "十二月的湖边，日落前后相隔半小时的两种颜色。")
   const media = ["a", "b"].map((key, i) => ({
     type: "photo",
@@ -64,7 +64,10 @@ export function example() {
         quoted_status_result: { result: tweet("6", "记得保留天空的层次，别让暗部失去细节。") },
       },
     },
-    { ...parent, legacy: { ...parent.legacy, extended_entities: { media } } },
+    {
+      ...parent,
+      legacy: { ...parent.legacy, possibly_sensitive: sensitive, extended_entities: { media } },
+    },
     tweet("40", "无关评论", "20"),
   )
 }
