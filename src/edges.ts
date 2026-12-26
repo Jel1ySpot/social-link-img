@@ -77,7 +77,7 @@ export function compare(a: Uint8Array, b: Uint8Array) {
   const match =
     valid >= blocks / 2 &&
     informative >= blocks / 8 &&
-    smooth >= 0.78 * valid &&
+    smooth >= 0.75 * valid &&
     aligned >= 0.55 * informative &&
     gap < 0.62 * control
   return {

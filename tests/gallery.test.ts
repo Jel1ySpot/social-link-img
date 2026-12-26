@@ -1,5 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
+import { compare } from "../src/edges"
 import { card } from "../src/render"
 import { inspectCard } from "./inspect"
 import { indexPosts, type Post } from "../src/posts"
@@ -212,4 +213,23 @@ test("TweetDetail 八张独立图片全部按原顺序下载排版，最后一�
   )
   assert.equal(mixed.rotated, 0)
   assert.equal(mixed.frames.length, 8)
+})
+
+test("接缝连续率达到 75% 时允许拼接，少一个连续块则拒绝", () => {
+  // 128 blocks of six rows. Alternating brightness makes every block informative.
+  function sample(mismatched: number) {
+    const pixels = new Uint8Array(768 * 20 * 4)
+    for (let row = 0; row < 768; row++) {
+      const value = (row % 2 ? 160 : 32) + (row < mismatched * 6 ? 30 : 0)
+      for (let x = 0; x < 20; x++) pixels.set([value, value, value, 255], (row * 20 + x) * 4)
+    }
+    return pixels
+  }
+  const left = sample(0)
+  for (const smooth of [95, 96, 98]) {
+    const result = compare(left, sample(128 - smooth))
+    assert.equal(result.valid, 128)
+    assert.equal(result.smooth, smooth)
+    assert.equal(result.match, smooth >= 96)
+  }
 })
