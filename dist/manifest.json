@@ -55,10 +55,155 @@
       "label": "敏感图片斜纹毛玻璃",
       "default": false,
       "description": "对 X 标记为可能包含敏感内容的图片和视频封面叠加斜纹毛玻璃，仅模糊条纹内部，间隔处保留清晰原图。上文和引用帖各自判断。仅作用于回复卡片，中间件传递清晰图片。"
+    },
+    "translation": {
+      "type": "object",
+      "label": "X 贴文翻译",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "label": "翻译非主要语言的贴文",
+          "default": false,
+          "description": "按各帖的 source_language 判断。仅将需要翻译的正文和文章段落发送给所选模型，卡片保留原文。"
+        },
+        "primaryLanguage": {
+          "type": "text",
+          "label": "主要语言",
+          "default": "zh-CN",
+          "required": true,
+          "description": "填写目标语言代码，如 zh-CN、zh-TW、en、ja。同一语言的地区和文字变体跳过翻译。"
+        },
+        "model": {
+          "type": "text",
+          "label": "翻译模型",
+          "placeholder": "provider/modelname",
+          "suggestions": "translation-models",
+          "description": "选择已接入的模型。留空使用平台设置的默认模型，两者都未配置时仅显示原文。"
+        },
+        "advanced": {
+          "type": "boolean",
+          "label": "高级配置",
+          "default": false
+        },
+        "request": {
+          "type": "object",
+          "label": "模型请求参数",
+          "when": {
+            "key": "advanced",
+            "equals": true
+          },
+          "description": "未覆盖的参数沿用模型服务配置。各项支持情况取决于模型协议。",
+          "properties": {
+            "instructions": {
+              "type": "textarea",
+              "label": "补充翻译要求",
+              "placeholder": "例如保留专有名词，使用自然口语。"
+            },
+            "timeout": {
+              "type": "number",
+              "label": "每条分享的翻译超时（秒）",
+              "min": 1,
+              "max": 60,
+              "default": 20
+            },
+            "maxTokens": {
+              "type": "number",
+              "label": "最大输出 Token 数（0 为沿用模型设置）",
+              "min": 0,
+              "max": 10000000,
+              "default": 0
+            },
+            "attempts": {
+              "type": "number",
+              "label": "HTTP 最大尝试次数（0 为沿用模型设置）",
+              "min": 0,
+              "max": 5,
+              "default": 0
+            },
+            "reasoning": {
+              "type": "select",
+              "label": "推理强度",
+              "options": [
+                "auto",
+                "minimal",
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            },
+            "jsonMode": {
+              "type": "boolean",
+              "label": "强制 JSON 输出",
+              "description": "在支持的 Chat Completions 模型上请求 json_object。"
+            },
+            "sampling": {
+              "type": "boolean",
+              "label": "自定义采样"
+            },
+            "temperature": {
+              "type": "number",
+              "label": "Temperature",
+              "min": 0,
+              "max": 2,
+              "default": 0.2,
+              "when": {
+                "key": "sampling",
+                "equals": true
+              }
+            },
+            "topP": {
+              "type": "number",
+              "label": "Top P",
+              "min": 0,
+              "max": 1,
+              "default": 1,
+              "when": {
+                "key": "sampling",
+                "equals": true
+              }
+            },
+            "topK": {
+              "type": "number",
+              "label": "Top K（0 为沿用模型设置）",
+              "min": 0,
+              "max": 10000,
+              "default": 0,
+              "when": {
+                "key": "sampling",
+                "equals": true
+              }
+            },
+            "frequencyPenalty": {
+              "type": "number",
+              "label": "频率惩罚",
+              "min": -2,
+              "max": 2,
+              "default": 0,
+              "when": {
+                "key": "sampling",
+                "equals": true
+              }
+            },
+            "presencePenalty": {
+              "type": "number",
+              "label": "存在惩罚",
+              "min": -2,
+              "max": 2,
+              "default": 0,
+              "when": {
+                "key": "sampling",
+                "equals": true
+              }
+            }
+          }
+        }
+      }
     }
   },
   "files": {
-    "plugin.cjs": "59465e42edacd1d789cf76d82c73d2d6c4f4df29e0d82e7e45037eb434bef320",
+    "plugin.cjs": "545ea29ab1a9cb77cd6fad5eb6da0ff03eebbe439c5447adb690cdf08cf30373",
     "assets/Geist-OFL.txt": "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4",
     "assets/NotoSansJP.ttf.gz": "78aafa57feb4a5cfbc08d05a7610319e257e96af9cbc7f5ccd23bf315069ce56",
     "assets/NotoSansKR.ttf.gz": "3bb1d2f89c6eeacca48a9ca936a2855ced66556477297df5ce0ea3fe0cbf29be",

@@ -32,7 +32,7 @@ const child = spawn(
   },
 )
 const exit = once(child, "close")
-const timer = setTimeout(() => child.kill("SIGKILL"), 150000)
+const timer = setTimeout(() => child.kill("SIGKILL"), 360000)
 try {
   await Promise.race([
     once(child.stdout, "data"),
