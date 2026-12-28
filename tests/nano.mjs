@@ -107,11 +107,13 @@ try {
     console.log("NanoJS 字体下载、切换和重载通过")
   }
   const { revision, schema } = await client.settings.get(id)
-  const { blurSensitive, autoReply, middleware, ...fields } = schema
+  const { blurSensitive, autoReply, middleware, translation, ...fields } = schema
   assert.equal(autoReply.type, "boolean")
   assert.equal(autoReply.default, true)
   assert.equal(middleware.type, "boolean")
   assert.equal(middleware.default, false)
+  assert.equal(translation.properties.enabled.default, false)
+  assert.equal(translation.properties.primaryLanguage.default, "zh-CN")
   assert.equal(Object.keys(fields).length, 6)
   assert.ok(Object.values(fields).every((field) => field.type === "text" && !field.secret))
   assert.equal(blurSensitive.type, "boolean")
@@ -227,6 +229,31 @@ try {
   )
   const joined = Buffer.from(combined.segments[2].src.split(",")[1], "base64")
   assert.deepEqual([joined.readUInt32BE(16), joined.readUInt32BE(20)], [120, 160])
+  assert.ok((await client.call(id, "translation-models")).includes("fixture/translator"))
+  const config = await client.settings.get(id)
+  await client.settings.update(
+    id,
+    {
+      ...config.values,
+      translation: {
+        enabled: true,
+        model: "fixture/translator",
+        advanced: true,
+        request: { sampling: true, temperature: 0, maxTokens: 500, jsonMode: true },
+      },
+    },
+    config.revision,
+  )
+  const cards = await client.call(id, "send", link)
+  assert.equal(cards.length, 1)
+  assert.match(cards[0][3], /^data:image\/png;base64,/)
+  const translated = await client.call(id, "incoming")
+  assert.equal(translated.segments[0].data.source_language, "en")
+  assert.equal(translated.segments[0].data.text, "Good morning")
+  assert.equal(translated.segments[0].data.translation, "早上好")
+  assert.match(translated.text, /早上好/)
+  assert.equal(await client.call(id, "translations"), 1)
+  console.log("NanoJS 翻译模型选择、请求参数、卡片与中间件复用通过")
   await switches(false, false)
   assert.deepEqual(await client.call(id, "send", link), [])
   assert.equal((await client.call(id, "incoming")).text, link)

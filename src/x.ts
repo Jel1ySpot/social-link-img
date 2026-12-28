@@ -46,9 +46,10 @@ export async function detail(
   id: string,
   signal: AbortSignal,
   link?: string,
+  language = false,
 ) {
   const headers = session(values)
-  const url = detailURL(id, String(values.queryId || "").trim() || undefined)
+  const url = detailURL(id, String(values.queryId || "").trim() || undefined, language)
   const res = await fetch(url, {
     method: "GET",
     redirect: "error",

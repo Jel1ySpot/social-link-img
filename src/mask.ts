@@ -75,7 +75,13 @@ export function maskThread(thread: Thread, mask: ReturnType<typeof createMask>):
       date: Number.isFinite(Date.parse(post.date)) ? post.date : mask(post.date),
       replyingTo: post.replyingTo && mask(post.replyingTo),
       blocks: post.blocks.map((block) =>
-        "text" in block ? { ...block, text: mask(block.text) } : block,
+        "text" in block
+          ? {
+              ...block,
+              text: mask(block.text),
+              translation: block.translation && mask(block.translation),
+            }
+          : block,
       ),
       quote: post.quote && maskPost(post.quote),
     }

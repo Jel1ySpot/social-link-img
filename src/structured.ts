@@ -18,10 +18,13 @@ export function structured(thread: Thread, mask: ReturnType<typeof createMask>, 
   function fields(post: Post) {
     const video = post.video
     const text: string[] = []
+    const translations: string[] = []
     const media: string[] = []
     for (const block of post.blocks) {
-      if ("text" in block) text.push(block.text)
-      else if (!(blur && post.sensitive)) {
+      if ("text" in block) {
+        text.push(block.text)
+        if (block.translation) translations.push(block.translation)
+      } else if (!(blur && post.sensitive)) {
         for (const { url } of block.pictures) {
           if (
             video
@@ -40,6 +43,8 @@ export function structured(thread: Thread, mask: ReturnType<typeof createMask>, 
       verified: post.verified,
       date: post.date,
       text: text.join("\n"),
+      source_language: post.sourceLanguage,
+      translation: translations.join("\n") || undefined,
       media,
       stats: Object.fromEntries(post.stats),
       sensitive: post.sensitive === true,
@@ -68,7 +73,7 @@ export function structured(thread: Thread, mask: ReturnType<typeof createMask>, 
   data.title =
     main.video && first && "text" in first
       ? clean(first.text)
-      : clean(info.text).slice(0, 60) || (info.media.length ? "图片" : "分享")
+      : clean(info.translation || info.text).slice(0, 60) || (info.media.length ? "图片" : "分享")
   return h.custom("social-link-img:" + platform, data, name)
 }
 

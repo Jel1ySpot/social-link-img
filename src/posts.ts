@@ -1,6 +1,11 @@
 export type Picture = { url: string; label?: string }
 export type Block =
-  { text: string; style?: "title" | "heading" | "aside" | "code" } | { pictures: Picture[] }
+  | {
+      text: string
+      translation?: string
+      style?: "title" | "heading" | "aside" | "code" | "blockquote"
+    }
+  | { pictures: Picture[] }
 export interface Post {
   id: string
   parent?: string
@@ -10,6 +15,7 @@ export interface Post {
   avatar?: string
   verified: boolean
   sensitive?: boolean
+  sourceLanguage?: string
   video?: { page: number; duration: string }
   date: string
   blocks: Block[]
@@ -83,7 +89,7 @@ function articleBlocks(article: XObject): Block[] {
         style: kind.startsWith("header")
           ? "heading"
           : kind === "blockquote"
-            ? "aside"
+            ? "blockquote"
             : kind === "code-block"
               ? "code"
               : undefined,
@@ -193,6 +199,16 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
   return {
     id,
     sensitive,
+    sourceLanguage: [
+      t.grok_translated_post_with_availability?.data?.source_language,
+      t.source_language,
+      l.source_language,
+      note?.source_language,
+      article?.source_language,
+    ]
+      .map(str)
+      .map((s) => s.trim())
+      .find((s) => s && s.length <= 64 && !/[\x00-\x1f\x7f]/.test(s)),
     parent: statusId(l.in_reply_to_status_id_str),
     replyingTo: str(l.in_reply_to_screen_name),
     name: str(u.core?.name || u.legacy?.name),

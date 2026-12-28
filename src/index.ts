@@ -7,6 +7,7 @@ import {
   type Middleware,
 } from "../pi-bot/sdk"
 import { conversation, type Thread } from "./posts"
+import { createTranslator } from "./translate"
 import { detail } from "./x"
 import { CardError, images, mediaUrls } from "./media"
 import { resolveVideo, videoDetail } from "./bili"
@@ -40,6 +41,8 @@ export default {
     const maxLinks = limit(values.maxLinks, 3, 10, "每条消息最多处理的链接数")
     const middleware = values.middleware === true
     const autoReply = values.autoReply !== false
+    const translate = createTranslator(ctx)
+    ctx.action("translation-models", () => ctx.models())
     const mask = createMask()
     let resources: ReturnType<typeof createResources> | undefined = autoReply
       ? createResources(mask)
@@ -195,12 +198,18 @@ export default {
                   target,
                   deadline,
                   target === share.id ? share.link : undefined,
+                  !!translate,
                 ),
               depth,
               deadline,
             )
           }
           deadline.throwIfAborted()
+          if (share.platform === "x" && translate) {
+            advance("翻译")
+            // If the shared lookup budget expires here, keep the already fetched post.
+            await translate(thread, signal, deadline)
+          }
         } catch (error) {
           if (middleware && autoReply) replies.set(key, () => failed(error, deadline))
           else await failed(error, deadline)

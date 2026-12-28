@@ -5,6 +5,21 @@ import { example, response, tweet } from "./fixture"
 export default {
   setup(ctx) {
     const out = []
+    let translations = 0
+    ctx.provider("fixture", ["translator"], (req) => {
+      translations++
+      const input = JSON.parse(req.messages.at(-1).content)
+      if (
+        req.options?.temperature !== 0 ||
+        req.options?.maxTokens !== 500 ||
+        req.options?.response_format?.type !== "json_object" ||
+        input[0].text !== "Good morning" ||
+        input[0].source_language !== "en"
+      )
+        throw Error("translation input")
+      return JSON.stringify({ 0: "早上好" })
+    })
+    ctx.action("translations", () => translations)
     let incoming
     ctx.on("bot.message", ({ text, segments, channel, thread }) => {
       incoming = { text, segments, channel, thread }
@@ -146,6 +161,18 @@ export default {
           !init.headers.cookie.includes("session-test")
         )
           throw Error("wrong session headers")
+        if (
+          !sample &&
+          JSON.parse(new URL(url).searchParams.get("features"))
+            .responsive_web_grok_show_grok_translated_post
+        ) {
+          return Response.json(
+            response({
+              ...tweet("20", "Good morning"),
+              grok_translated_post_with_availability: { data: { source_language: "en" } },
+            }),
+          )
+        }
         return new Response(JSON.stringify(sample ?? example(true)))
       },
     })

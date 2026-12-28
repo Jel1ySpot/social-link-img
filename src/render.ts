@@ -301,15 +301,17 @@ export async function layoutCard(
           paragraph(block.text, 21, "#c7c7ce", 8)
           continue
         }
+        const secondary = block.style === "aside" || block.style === "blockquote"
         const size =
           block.style === "heading" || block.style === "title"
             ? 30
-            : block.style === "aside"
+            : secondary
               ? 18
               : quoted
                 ? 22
                 : 26
-        paragraph(block.text, size, block.style === "aside" ? muted : ink)
+        paragraph(block.text, size, secondary ? muted : ink, block.translation ? 5 : 12)
+        if (block.translation) paragraph(block.translation, Math.max(18, size - 2), "#c7c7ce", 16)
       }
     }
     if (p.quote) {

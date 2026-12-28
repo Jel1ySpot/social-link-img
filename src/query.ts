@@ -1,6 +1,6 @@
 export const queryId = "aUKBHJiWfuwX9tKsR-UKhg"
 
-export function detailURL(id: string, operation = queryId) {
+export function detailURL(id: string, operation = queryId, language = false) {
   if (!/^[1-9]\d{0,19}$/.test(id) || !/^[\w-]{8,64}$/.test(operation)) throw Error("无效的查询参数")
   const url = new URL(`https://x.com/i/api/graphql/${operation}/TweetDetail`)
   const variables = {
@@ -42,7 +42,7 @@ export function detailURL(id: string, operation = queryId) {
     tweet_awards_web_tipping_enabled: false,
     content_disclosure_indicator_enabled: true,
     content_disclosure_ai_generated_indicator_enabled: true,
-    responsive_web_grok_show_grok_translated_post: false,
+    responsive_web_grok_show_grok_translated_post: language,
     responsive_web_grok_analysis_button_from_backend: true,
     post_ctas_fetch_enabled: false,
     freedom_of_speech_not_reach_fetch_enabled: true,
