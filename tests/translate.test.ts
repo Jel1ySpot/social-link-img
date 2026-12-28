@@ -32,15 +32,11 @@ function harness(
 function threadOf(text: string, source_language?: string): Thread {
   const t = tweet("20", text)
   return {
-    posts: [
-      indexPosts(response({ ...t, legacy: { ...t.legacy, lang: "fr", source_language } })).get(
-        "20",
-      )!,
-    ],
+    posts: [indexPosts(response({ ...t, legacy: { ...t.legacy, source_language } })).get("20")!],
   }
 }
 
-test("默认关闭，按 source_language 跳过同语言、未知语言、无正文和链接，不用 legacy.lang 猜测", async () => {
+test("默认关闭，跳过同语言、未知语言、无正文和链接", async () => {
   assert.equal(harness({ enabled: false }).translate, undefined)
   const { translate, calls } = harness()
   for (const lang of [undefined, "zh", "ZH_tw", "zh-Hans", "Chinese", "und", "zxx", "qme", ""]) {
@@ -55,6 +51,37 @@ test("默认关闭，按 source_language 跳过同语言、未知语言、无正
   assert.equal(calls.length, 0)
   assert.throws(() => harness({ primaryLanguage: "??" }), /主要语言/)
   assert.throws(() => harness({ advanced: true, request: { maxTokens: 1.5 } }), /整数/)
+})
+
+test("X 未提供翻译时回退到 legacy.lang，已有 source_language 时仍以它为准", async () => {
+  const t = tweet("20", "Good morning")
+  for (const [source, fallback, expected, shouldTranslate] of [
+    [undefined, "en", "en", true],
+    ["  ", " en ", "en", true],
+    [undefined, "zh-TW", "zh-TW", false],
+    [undefined, "und", "und", false],
+    ["zh", "en", "zh", false],
+    ["ja", "zh", "ja", true],
+  ] as const) {
+    const post = indexPosts(
+      response({
+        ...t,
+        source_language: source,
+        is_translatable: true,
+        grok_translated_post_with_availability: { is_available: false },
+        legacy: { ...t.legacy, lang: fallback },
+      }),
+    ).get("20")!
+    const thread = { posts: [post] }
+    const { translate, calls } = harness()
+    await translate!(thread, signal)
+    assert.equal(calls.length, shouldTranslate ? 1 : 0)
+    if (shouldTranslate)
+      assert.equal(JSON.parse(calls[0]!.messages[1]!.content)[0].source_language, expected)
+    const { data } = structured(thread, createMask(), false)
+    assert.equal(data.source_language, expected)
+    assert.equal(data.translation, shouldTranslate ? "你好" : undefined)
+  }
 })
 
 test("按帖判断上文、Note、嵌套引用，保留原文，译文在卡片、摘要和消息段中打码", async () => {

@@ -205,6 +205,7 @@ function decode(result: XObject | undefined, depth = 0): Post | undefined {
       l.source_language,
       note?.source_language,
       article?.source_language,
+      l.lang,
     ]
       .map(str)
       .map((s) => s.trim())
