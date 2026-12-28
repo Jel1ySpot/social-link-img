@@ -310,8 +310,9 @@ export async function layoutCard(
               : quoted
                 ? 22
                 : 26
-        paragraph(block.text, size, secondary ? muted : ink, block.translation ? 5 : 12)
-        if (block.translation) paragraph(block.translation, Math.max(18, size - 2), "#c7c7ce", 16)
+        const extra = block.translation !== block.text ? block.translation : undefined
+        paragraph(block.text, size, secondary ? muted : ink, extra ? 5 : 12)
+        if (extra) paragraph(extra, Math.max(18, size - 2), "#c7c7ce", 16)
       }
     }
     if (p.quote) {

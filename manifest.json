@@ -64,7 +64,13 @@
           "type": "boolean",
           "label": "翻译非主要语言的贴文",
           "default": false,
-          "description": "优先按各帖的 source_language 判断，缺失时使用 legacy.lang。仅将需要翻译的正文和文章段落发送给所选模型，卡片保留原文。"
+          "description": "优先按各帖的 source_language 判断，缺失时使用 legacy.lang。仅将需要翻译的正文和文章段落发送给所选模型。"
+        },
+        "keepOriginal": {
+          "type": "boolean",
+          "label": "保留原文",
+          "default": true,
+          "description": "开启时卡片同时显示原文和译文。关闭后，卡片和中间件正文用译文替换原文。跳过翻译或翻译失败时仍保留原文。"
         },
         "primaryLanguage": {
           "type": "text",

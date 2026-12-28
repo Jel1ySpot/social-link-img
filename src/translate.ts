@@ -180,7 +180,9 @@ export function createTranslator(ctx: Context) {
       }
       for (const [block, parts] of completed) {
         const translation = parts.join("\n")
-        if (translation !== block.text.trim()) block.translation = translation
+        if (translation === block.text.trim()) continue
+        block.translation = translation
+        if (config.keepOriginal === false) block.text = translation
       }
       if (completed.size) ctx.log?.debug("X 翻译完成，共 " + completed.size + " 个段落")
     } catch {

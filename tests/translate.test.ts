@@ -165,6 +165,49 @@ test("按帖判断上文、Note、嵌套引用，保留原文，译文在卡片�
   assert.doesNotMatch(logs.join(" "), /习近平|Bonjour|Full post|secret/)
 })
 
+test("关闭保留原文时主帖、上文、引用只显示一次译文，未翻译内容和打码保持不变", async () => {
+  const thread = threadOf("English main", "en")
+  const main = thread.posts[0]!
+  main.blocks.push({ text: "print(123)", style: "code" })
+  main.quote = threadOf("Quoted post", "en").posts[0]!
+  main.quote.id = "6"
+  main.quote.quote = threadOf("同语言", "zh").posts[0]!
+  main.quote.quote.id = "5"
+  const parent = threadOf("Parent post", "en").posts[0]!
+  parent.id = "10"
+  thread.posts.unshift(parent)
+  const { translate, calls } = harness({ keepOriginal: false }, () =>
+    JSON.stringify({ 0: "上文译文", 1: "正文译文习近平", 2: "引用译文" }),
+  )
+  await translate!(thread, signal)
+  assert.equal(calls.length, 1)
+  const { data } = structured(thread, createMask(), false)
+  assert.equal(data.text, "正文译文***\nprint(123)")
+  assert.equal(data.translation, "正文译文***")
+  assert.equal(JSON.parse(data.parents!)[0].text, "上文译文")
+  assert.equal(JSON.parse(data.quote!).text, "引用译文")
+  assert.equal(JSON.parse(data.quote!).quote.text, "同语言")
+  const { draw } = await inspectCard(thread, new Map())
+  const visible = draw
+    .filter((d) => d.kind === "text")
+    .map((d) => d.text)
+    .join("")
+  assert.doesNotMatch(visible + JSON.stringify(data), /Parent post|English main|Quoted post|习近平/)
+  for (const text of ["上文译文", "正文译文***", "引用译文", "同语言", "print(123)"]) {
+    assert.equal(visible.split(text).length, 2, text)
+  }
+})
+
+test("仅译文模式遇到空译文时，卡片和中间件仍保留原文", async () => {
+  const thread = threadOf("Good morning", "en")
+  const { translate } = harness({ keepOriginal: false }, () => '{"0":"  "}')
+  await translate!(thread, signal)
+  const { data } = structured(thread, createMask(), false)
+  assert.equal(data.text, "Good morning")
+  assert.equal(data.translation, undefined)
+  assert.match((await inspectCard(thread, new Map())).description, /Good morning/)
+})
+
 test("文章按段翻译，跳过代码，长文分批且不拆开代理对，默认模型沿用服务参数", async () => {
   const long = "a".repeat(5999) + "😀End"
   const thread = threadOf("", "en")

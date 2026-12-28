@@ -113,6 +113,7 @@ try {
   assert.equal(middleware.type, "boolean")
   assert.equal(middleware.default, false)
   assert.equal(translation.properties.enabled.default, false)
+  assert.equal(translation.properties.keepOriginal.default, true)
   assert.equal(translation.properties.primaryLanguage.default, "zh-CN")
   assert.equal(Object.keys(fields).length, 6)
   assert.ok(Object.values(fields).every((field) => field.type === "text" && !field.secret))
@@ -253,7 +254,23 @@ try {
   assert.equal(translated.segments[0].data.translation, "早上好")
   assert.match(translated.text, /早上好/)
   assert.equal(await client.call(id, "translations"), 1)
-  console.log("NanoJS 翻译模型选择、请求参数、卡片与中间件复用通过")
+  const bilingual = await client.settings.get(id)
+  assert.equal(bilingual.values.translation.keepOriginal, true)
+  await client.settings.update(
+    id,
+    {
+      ...bilingual.values,
+      translation: { ...bilingual.values.translation, keepOriginal: false },
+    },
+    bilingual.revision,
+  )
+  const [only] = await client.call(id, "send", link)
+  assert.ok(only[6] > 0 && only[6] < cards[0][6])
+  const translatedOnly = await client.call(id, "incoming")
+  assert.equal(translatedOnly.segments[0].data.text, "早上好")
+  assert.equal(translatedOnly.segments[0].data.translation, "早上好")
+  assert.doesNotMatch(JSON.stringify(translatedOnly), /Good morning/)
+  console.log("NanoJS 翻译模型选择、请求参数、双语与仅译文卡片和中间件复用通过")
   await switches(false, false)
   assert.deepEqual(await client.call(id, "send", link), [])
   assert.equal((await client.call(id, "incoming")).text, link)
