@@ -3,7 +3,7 @@
   "id": "social-link-img",
   "name": "分享链接卡片",
   "description": "将 X 帖子、B 站视频链接与 QQ 分享的 B 站小程序转为带二维码的图片卡片，支持按源语言翻译 X 贴文，可通过中间件向下游传递结构化消息、摘要和处理后的帖图。需要 Pi Bot v0.9.0 或更高版本。",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "settings": {
     "autoReply": {
       "type": "boolean",
@@ -64,7 +64,13 @@
           "type": "boolean",
           "label": "翻译非主要语言的贴文",
           "default": false,
-          "description": "优先按各帖的 source_language 判断，缺失时使用 legacy.lang。仅将需要翻译的正文和文章段落发送给所选模型，卡片保留原文。"
+          "description": "优先按各帖的 source_language 判断，缺失时使用 legacy.lang。仅将需要翻译的正文和文章段落发送给所选模型。"
+        },
+        "keepOriginal": {
+          "type": "boolean",
+          "label": "保留原文",
+          "default": true,
+          "description": "开启时卡片同时显示原文和译文。关闭后，卡片和中间件正文用译文替换原文。跳过翻译或翻译失败时仍保留原文。"
         },
         "primaryLanguage": {
           "type": "text",
@@ -203,7 +209,7 @@
     }
   },
   "files": {
-    "plugin.cjs": "1fb703ddef8a33c2725150ec69100071fb5f9b563ec993ef3836ec1b03825b1f",
+    "plugin.cjs": "b73d78ff822dc66838fed692d3f13a5eba1ff5a74e7126276d292bfefebca3c0",
     "assets/Geist-OFL.txt": "fb64c1011862d97fe49c633ad9180ffd80a61aab6ff220a2935704e8a0c3a7c4",
     "assets/NotoSansJP.ttf.gz": "78aafa57feb4a5cfbc08d05a7610319e257e96af9cbc7f5ccd23bf315069ce56",
     "assets/NotoSansKR.ttf.gz": "3bb1d2f89c6eeacca48a9ca936a2855ced66556477297df5ce0ea3fe0cbf29be",
